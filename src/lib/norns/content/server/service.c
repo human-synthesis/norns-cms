@@ -3,10 +3,11 @@ import type { Container } from '@human-synthesis/norns/server'
 import type { ContentType, FieldDef } from '../shared/types'
 import { STATUSES } from '../shared/types'
 import type { TypeRegistry } from './registry'
-import type { EntriesRepo, Entry, ListOpts } from './repo'
+import type { Draft, EntriesRepo, Entry, ListOpts } from './repo'
 import { compileFields } from './compile'
 import { renderMarkdown, collectRefs } from './markdown.js'
 import { markdownSources, mediaIds, renderFields } from './walk.js'
+import { stable } from './diff.js'
 import { can } from '../../auth/shared/can'
 import { getScope } from '@human-synthesis/norns/server'
 
@@ -19,11 +20,28 @@ export slugify := (s: string) =>
 		.replace(/-*\/-*/g, '/')
 		.replace(/^[-/]+|[-/]+$/g, '')
 
-export type SaveResult = { ok: true, id: number, entry: Entry } | { ok: false, issues: any[] }
+// Someone saved after the version this save started from.
+export type Conflict =
+	version: number            // what is there now; send it to save over it
+	userId: number | null
+	at: number
+	theirs: Draft
+	mine: Draft
+
+export type SaveResult = { ok: true, id: number, entry: Entry } | { ok: false, issues: any[], conflict?: Conflict }
+
+// How long deleted entries stay in the trash.
+export TRASH_DAYS := 30
 
 export type Viewer =
 	preview?: boolean       // staff: drafts and scheduled entries resolve
+	draft?: boolean         // with preview: unpublished changes instead of the live version
 	member?: boolean        // may read members-only entries
+
+// Who edited what and when, and what is pending, is for the admin only.
+publicly := (entry: Entry): Entry =>
+	{ draft, has_draft, draft_status, draft_at, version, updated_by, deleted_at, ...rest } := entry
+	rest as Entry
 
 // Compiled schemas, keyed by type id. Module-level because the service is a
 // transient binding (one per resolve) while type definitions never change
@@ -161,8 +179,20 @@ export class ContentService
 				ctx.data = result
 		ctx
 
-	// extra (translations): { locale, group, translationOf, sourceUpdatedAt }.
-	// An entry's language is fixed when it is created.
+	// What an editor works on: the pending draft of a published entry, else
+	// the entry itself.
+	working(entry: Entry): Draft
+		return entry.draft if entry.draft
+		{ title: entry.title, slug: entry.slug, data: entry.data, visibility: entry.visibility, markets: entry.markets }
+
+	// Saving a published entry never changes the site: the values become its
+	// draft until setStatus('published') puts them live.
+	//
+	// extra: { version } refuses the save when someone saved since that
+	// version; { publishAt } is a new date to publish the draft with; { live }
+	// is for changes the whole site makes (merged tags) and leaves a pending
+	// draft alone. Translations: { locale, group, translationOf,
+	// sourceUpdatedAt }. An entry's language is fixed when it is created.
 	async save(typeId: string, id: number | null, raw: Record<string, any>, user: any, extra: Record<string, any> = {}): Promise<SaveResult>
 		ct := @mustType typeId
 		{ schema, titleField } := @compiled ct
@@ -180,22 +210,55 @@ export class ContentService
 		title := String(data[titleField] ?? '')
 		requested := String(raw.slug ?? '').trim()
 		slug := await @uniqueSlug ct.id, locale, slugify(requested || title) || 'untitled', id
-		visibility := raw.visibility === 'members' ? 'members' : (raw.visibility === 'public' ? 'public' : (prev?.visibility ?? 'public'))
-		markets := @normalizeMarkets raw.markets, prev?.markets
-		rendered := await @renderData ct, data, locale
+		base := if prev and !extra.live then @working(prev) else prev
+		visibility := raw.visibility === 'members' ? 'members' : (raw.visibility === 'public' ? 'public' : (base?.visibility ?? 'public'))
+		markets := @normalizeMarkets raw.markets, base?.markets
 		userId := user?.id ?? null
+		version := extra.version ?? null
+		mine := { title, slug, data, visibility, markets } as Draft
+		return @conflicted(prev, mine) if prev && version !== null && prev.version !== version
+		if prev?.status === 'published' && !extra.live
+			mine.publishAt = extra.publishAt if extra.publishAt && extra.publishAt !== prev.published_at
+			same := stable(mine) === stable(@working({ ...prev, draft: null }))
+			saved := await @repo.saveDraft prev.id, mine, (same ? null : mine), userId, version
+			now := (await @repo.get ct.id, prev.id) as Entry
+			return @conflicted(now, mine) unless saved
+			await @runHooks 'draft', { ct, entry: now, user }
+			return { ok: true, id: prev.id, entry: now }
+		rendered := await @renderData ct, data, locale
 		entryId .= id ?? 0
 		if id
-			await @repo.update id, { title, slug, data, rendered, visibility, markets }
+			saved := await @repo.update id, { title, slug, data, rendered, visibility, markets }, userId, version
+			return @conflicted((await @repo.get ct.id, id) as Entry, mine) unless saved
 		else
 			entryId = await @repo.insert { type: ct.id, locale, title, slug, data, rendered, visibility, markets, authorId: userId, group: extra.group ?? null, translationOf: extra.translationOf ?? null, sourceUpdatedAt: extra.sourceUpdatedAt ?? null }
-		await @repo.addRevision entryId, title, slug, data, userId
 		entry := (await @repo.get ct.id, entryId) as Entry
 		await @runHooks 'afterSave', { ct, entry, prev, user }
-		if prev && prev.slug !== slug && prev.status === 'published'
-			for place of @placesOf(prev.locale)
-				await @runHooks 'slug', { ct, entry, fromUrl: place.base + @pathIn(ct, prev), toUrl: place.base + @pathIn(ct, entry), user }
+		await @moved ct, prev, entry, user if prev?.status === 'published'
 		{ ok: true, id: entryId, entry }
+
+	conflicted(entry: Entry, mine: Draft): SaveResult
+		{
+			ok: false
+			issues: [{ message: 'Someone else saved this entry meanwhile', path: [{ key: 'title' }] }]
+			conflict: { version: entry.version, userId: entry.updated_by, at: entry.draft_at ?? entry.updated_at, theirs: @working(entry), mine }
+		}
+
+	async moved(ct: ContentType, prev: Entry, entry: Entry, user: any)
+		return if prev.slug === entry.slug
+		for place of @placesOf(prev.locale)
+			await @runHooks 'slug', { ct, entry, fromUrl: place.base + @pathIn(ct, prev), toUrl: place.base + @pathIn(ct, entry), user }
+		return
+
+	// Back to the live version. The draft stays in the history.
+	async discard(typeId: string, id: number, user: any = null): Promise<Entry | undefined>
+		ct := @mustType typeId
+		prev := await @repo.get ct.id, id
+		return prev unless prev?.draft
+		await @repo.discardDraft id, user?.id ?? null
+		entry := await @repo.get ct.id, id
+		await @runHooks 'draft', { ct, entry, user }
+		entry
 
 	// Raw form values from stored data, for re-saving through the normal path.
 	rawFrom(ct: ContentType, data: Record<string, any>)
@@ -264,28 +327,76 @@ export class ContentService
 		candidate
 
 	// status: draft | in_review | published. publishAt (ms) schedules a
-	// publish in the future; null publishes now.
+	// publish in the future; null publishes now. A pending draft goes live with
+	// 'published', is what gets reviewed with 'in_review' (the live version
+	// stays), and becomes the entry when it is taken offline.
 	async setStatus(typeId: string, id: number, status: string, opts: { publishAt?: number | null, user?: any } = {}): Promise<Entry | undefined>
 		ct := @mustType typeId
 		prev := await @repo.get ct.id, id
 		return undefined unless prev
 		next := STATUSES.includes(status) ? status : 'draft'
+		userId := opts.user?.id ?? null
+		pending := prev.draft
+		if next === 'in_review' && pending
+			await @repo.setDraftStatus id, next, userId
+			reviewed := (await @repo.get ct.id, id) as Entry
+			await @runHooks 'status', { ct, entry: { ...reviewed, title: pending.title }, from: prev.draft_status, to: next, user: opts.user }
+			return reviewed
+		content := if pending then {
+			...pending
+			slug: await @uniqueSlug(ct.id, prev.locale, pending.slug, id)
+			rendered: await @renderData(ct, pending.data, prev.locale)
+		} else null
 		// Without a date, an entry that is already live keeps the one it has.
 		// `null` means now.
 		kept := prev.status === 'published' && prev.published_at && prev.published_at <= Date.now() ? prev.published_at : null
-		at := opts.publishAt === undefined ? kept : opts.publishAt
-		await @repo.setStatus id, next, next === 'published' ? at : null
-		entry := await @repo.get ct.id, id
-		await @runHooks 'status', { ct, entry, from: prev.status, to: next, user: opts.user }
+		at := opts.publishAt === undefined ? (pending?.publishAt ?? kept) : opts.publishAt
+		await @repo.setStatus id, next, (next === 'published' ? at : null), userId, content, (next === 'published' ? null : prev)
+		entry := (await @repo.get ct.id, id) as Entry
+		if pending
+			await @runHooks 'afterSave', { ct, entry, prev, user: opts.user }
+			await @moved ct, prev, entry, opts.user if next === 'published'
+		await @runHooks 'status', { ct, entry, from: prev.status, to: next, user: opts.user, applied: !!pending }
 		entry
 
+	// Deleting moves an entry to the trash: gone from the site, its URL free
+	// again, but restorable for TRASH_DAYS.
 	async remove(typeId: string, id: number, user: any = null): Promise<void>
 		ct := @mustType typeId
 		entry := await @repo.get ct.id, id
 		return unless entry
-		await @repo.remove id
-		await @runHooks 'delete', { ct, entry, user }
+		// Unpublished changes are the newest version, so they are what is kept.
+		await @setStatus ct.id, id, 'draft', { user } if entry.status === 'published'
+		await @repo.trash id, user?.id ?? null
+		await @runHooks 'trash', { ct, entry, user }
 		return
+
+	trashed(id: number): Promise<Entry | undefined>
+		@repo.trashed id
+
+	// Out of the trash, always as a draft.
+	async untrash(id: number, user: any = null): Promise<Entry | undefined>
+		entry := await @repo.trashed id
+		return undefined unless entry
+		slug := await @uniqueSlug entry.type, entry.locale, entry.slug.replace(/~\d+$/, ''), id
+		siblings := await @repo.group(entry.translation_group ?? id)
+		await @repo.untrash id, slug, user?.id ?? null, siblings.some((e) => e.locale === entry.locale)
+		await @repo.byId id
+
+	// For good. Only from the trash.
+	async erase(id: number, user: any = null): Promise<void>
+		entry := await @repo.trashed id
+		return unless entry
+		await @repo.remove id
+		await @runHooks 'delete', { ct: @getType(entry.type), entry, user }
+		return
+
+	// The daily cleanup (settings/server/maintenance.c).
+	async purge(days = TRASH_DAYS)
+		old := await @repo.trashedBefore(Date.now() - days * 24 * 60 * 60 * 1000)
+		for e of old
+			await @erase e.id
+		{ trash: old.length }
 
 	revisions(entryId: number)
 		@repo.revisions entryId
@@ -424,7 +535,7 @@ export class ContentService
 				if segments.length === 1
 					if ct.listable
 						entries := await @repo.list ct.id, { status: 'live', limit: 100, order: 'published', locale: loc.language, market: loc.market ?? undefined }
-						return { kind: 'list', ct, entries }
+						return { kind: 'list', ct, entries: entries.map publicly }
 					continue
 			else
 				continue if segments.length === 0
@@ -441,7 +552,9 @@ export class ContentService
 		now := Date.now()
 		group.filter((e) => e.status === 'published' && (!e.published_at || e.published_at <= now)).map (e) => ({ locale: e.locale, slug: e.slug, markets: e.markets, visibility: e.visibility, path: @pathIn(ct, e), updated_at: e.updated_at })
 
-	async entryResult(ct: ContentType, entry: Entry, viewer: Viewer, fallbackFrom: string | null = null)
+	async entryResult(ct: ContentType, live: Entry, viewer: Viewer, fallbackFrom: string | null = null)
+		pending := if viewer.preview and viewer.draft and live.has_draft then (await @repo.byId live.id)?.draft else null
+		entry := if pending then { ...live, ...pending, slug: live.slug, rendered: await @renderData(ct, pending.data, live.locale) } else publicly live
 		locked := @locked entry, viewer
 		shown := locked ? { ...entry, rendered: {}, data: @teaser(ct, entry) } : entry
 		presented := locked ? { media: await @lookupMedia(mediaIds(@fields(ct), shown.data, @blockLookup)), blocks: [] } : await @present(ct, entry, viewer)
@@ -474,7 +587,7 @@ export class ContentService
 		o.visibility = 'public' unless member
 		o.locale = opts.locale ?? (anyLocale ? undefined : loc.language)
 		o.market = opts.market ?? (anyLocale ? undefined : (loc.market ?? undefined))
-		entries := await @repo.list ct.id, { order: 'published', ...o }
+		entries := (await @repo.list ct.id, { order: 'published', ...o }).map publicly
 		total := await @repo.count ct.id, o
 		{ ct, entries, total }
 

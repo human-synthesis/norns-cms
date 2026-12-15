@@ -49,9 +49,10 @@ export class TermsRepo
 		!!(await @db.get 'SELECT id FROM terms WHERE taxonomy = ? AND slug = ? AND id != ?', [taxonomy, slug, excludeId])
 
 	async setEntryTerms(entryId: number, taxonomy: string, termIds: number[]): Promise<void>
-		await @db.run 'DELETE FROM entry_terms WHERE entry_id = ? AND term_id IN (SELECT id FROM terms WHERE taxonomy = ?)', [entryId, taxonomy]
-		for id of termIds
-			await @db.run 'INSERT OR IGNORE INTO entry_terms (entry_id, term_id) VALUES (?, ?)', [entryId, id]
+		await @db.batch [
+			['DELETE FROM entry_terms WHERE entry_id = ? AND term_id IN (SELECT id FROM terms WHERE taxonomy = ?)', [entryId, taxonomy]]
+			...termIds.map((id) => ['INSERT OR IGNORE INTO entry_terms (entry_id, term_id) VALUES (?, ?)', [entryId, id]])
+		]
 		return
 
 	async entryTerms(entryIds: number[]): Promise<any[]>

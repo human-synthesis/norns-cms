@@ -9,7 +9,8 @@ export type { ContentType, Entry, BlockDef, Viewer }
 export { compileFields } from './compile'
 export { renderMarkdown, collectRefs, sanitizeHtml, escapeHtml, embedHtml } from './markdown.js'
 export { formToObject } from './walk.js'
-export { slugify } from './service'
+export { slugify, TRASH_DAYS } from './service'
+export { diff } from './diff.js'
 
 svc := (c: Container) => c.resolve('content.service') as ContentService
 
@@ -40,6 +41,11 @@ export cms := (c: Container) => {
 	defaultLanguage: () => svc(c).defaultLanguage()
 	rawFrom: (ct: ContentType, data: Record<string, any>) => svc(c).rawFrom(ct, data)
 	setStatus: (typeId: string, id: number, status: string, opts?: { publishAt?: number | null, user?: any }) => svc(c).setStatus(typeId, id, status, opts)
+	working: (entry: Entry) => svc(c).working(entry)
+	discard: (typeId: string, id: number, user?: any) => svc(c).discard(typeId, id, user)
+	trashed: (id: number) => svc(c).trashed(id)
+	untrash: (id: number, user?: any) => svc(c).untrash(id, user)
+	erase: (id: number, user?: any) => svc(c).erase(id, user)
 	remove: (typeId: string, id: number, user?: any) => svc(c).remove(typeId, id, user)
 	revisions: (entryId: number) => svc(c).revisions(entryId)
 	revision: (entryId: number, revId: number) => svc(c).revision(entryId, revId)
@@ -94,7 +100,8 @@ export registerBlock := (app: Container, block: BlockDef) =>
 	app.single `cms.block:${block.id}`, => block
 
 // Lifecycle hooks: beforeSave (may return replacement data), afterSave,
-// status, slug, delete. fn receives { c, ct, entry?, prev?, data?, user, … }.
+// draft (unpublished changes saved or discarded), status, slug, trash,
+// delete (for good). fn receives { c, ct, entry?, prev?, data?, user, … }.
 export registerHook := (app: Container, event: string, id: string, fn: (ctx: any) => any) =>
 	app.single `cms.hook:${event}:${id}`, => fn
 

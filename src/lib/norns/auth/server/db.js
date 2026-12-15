@@ -7,7 +7,8 @@
 //                     production, adapter-cloudflare's emulation in dev).
 //
 // Surface: all(sql, params) → rows, get(sql, params) → row | undefined,
-// run(sql, params) → { lastInsertRowid, changes }, exec(sql). Always await.
+// run(sql, params) → { lastInsertRowid, changes }, batch([[sql, params], …]) →
+// one such result per statement, all or nothing, exec(sql). Always await.
 //
 // Plain JS on purpose: createRequire + a runtime switch read better here
 // than in Civet.
@@ -58,6 +59,21 @@ export function sqliteDb(path) {
 			const r = raw.prepare(sql).run(...params);
 			return { lastInsertRowid: Number(r.lastInsertRowid), changes: Number(r.changes) };
 		},
+		async batch(statements) {
+			// No await inside: nothing else can slip into the transaction.
+			raw.exec('BEGIN');
+			try {
+				const out = statements.map(([sql, params = []]) => {
+					const r = raw.prepare(sql).run(...params);
+					return { lastInsertRowid: Number(r.lastInsertRowid), changes: Number(r.changes) };
+				});
+				raw.exec('COMMIT');
+				return out;
+			} catch (err) {
+				raw.exec('ROLLBACK');
+				throw err;
+			}
+		},
 		async exec(sql) {
 			raw.exec(sql);
 		}
@@ -80,6 +96,10 @@ export function d1Db(binding) {
 		async run(sql, params = []) {
 			const r = await binding.prepare(sql).bind(...params).run();
 			return { lastInsertRowid: Number(r.meta.last_row_id), changes: Number(r.meta.changes) };
+		},
+		async batch(statements) {
+			const results = await binding.batch(statements.map(([sql, params = []]) => binding.prepare(sql).bind(...params)));
+			return results.map((r) => ({ lastInsertRowid: Number(r.meta.last_row_id), changes: Number(r.meta.changes) }));
 		},
 		async exec(sql) {
 			await binding.exec(sql);

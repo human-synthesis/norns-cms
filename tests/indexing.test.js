@@ -69,6 +69,8 @@ describe('IndexNow', () => {
 
 			// A new slug: the old URL (now a redirect) and the new one.
 			await cms(c).save('article', draft.id, { title: 'Launch notes', slug: 'launch' }, null);
+			expect(indexNowCalls(calls).at(-1).urlList).not.toContain(`${SITE}/articles/launch`);
+			await cms(c).setStatus('article', draft.id, 'published');
 			sent = indexNowCalls(calls).at(-1);
 			expect(sent.urlList).toContain(`${SITE}/articles/launch`);
 			expect(sent.urlList).toContain(`${SITE}/articles/launch-notes`);
@@ -110,7 +112,9 @@ describe('IndexNow', () => {
 			await cms(c).setStatus('article', a.id, 'published'); // new: off
 			expect(indexNowCalls(calls)).toHaveLength(0);
 			expect((await seo(c).indexingStatus()).googlePending).toBe(true);
-			await cms(c).save('article', a.id, { title: 'Quiet launch', summary: 'More.' }, null); // updated: on
+			await cms(c).save('article', a.id, { title: 'Quiet launch', summary: 'More.' }, null);
+			expect(indexNowCalls(calls)).toHaveLength(0);
+			await cms(c).setStatus('article', a.id, 'published'); // updated: on
 			expect(indexNowCalls(calls).at(-1).urlList).toContain(`${SITE}/articles/quiet-launch`);
 
 			const p = await save(c, 'page', { title: 'Old', layout: 'markdown', body: 'x' });

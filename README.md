@@ -45,7 +45,7 @@ Migrations live in `migrations/<feature>/`; `bun run d1:sync` mirrors them into 
 
 | | |
 |---|---|
-| **Content** | code-defined types with tabs, 20 field types, page blocks (hero, text, columns, call to action, image, gallery, FAQ, video / embed, article list, location, cookie table), drafts → review → publish or schedule, members-only visibility, revisions with diff and restore, draft autosave |
+| **Content** | code-defined types with tabs, 20 field types, page blocks (hero, text, columns, call to action, image, gallery, FAQ, video / embed, article list, location, cookie table), drafts → review → publish or schedule, members-only visibility, changes to a live entry kept as a draft until published, a warning when two people edit the same entry, revisions with diff and restore, trash (30 days), autosave |
 | **Articles** | summary (TL;DR), cover, rich Markdown body, categories (nested) and tags, several authors with author pages, key facts, sources, featured, reading time, related articles, RSS per site and category |
 | **Rich Markdown** | GFM tables and task lists, highlighted code, media-library images with captions, `:::note` / `:::tip` / `:::warning` callouts, `::youtube{id=…}` / `::vimeo{id=…}` / `::embed{url=…}` consent-aware embeds, `::article{slug=…}` cards, `[[toc]]`; sanitised; HTML cached per entry. Editor with toolbar, shortcuts, server preview, paste / drop image upload |
 | **Media** | library on R2, type sniffing (no SVG/HTML), 10 MB limit, alt text and captions, usage tracking, optional Cloudflare Image Resizing srcsets |

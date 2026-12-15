@@ -4,8 +4,8 @@
  * repeaters, media picks, and whatever is added later.
  */
 
-/** Set by the browser, not by the person. */
-const IGNORED = new Set(['tzOffset']);
+/** Set by the page, not by the person. */
+const IGNORED = new Set(['tzOffset', '_version']);
 
 /** @param {HTMLFormElement} form */
 export function snapshot(form) {

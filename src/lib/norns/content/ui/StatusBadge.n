@@ -1,6 +1,8 @@
 Badge(variant!="{variant}" size="sm") {label}
 +if('entry?.visibility === "members"')
 	Badge(variant="info" size="sm") members
++if('entry?.has_draft')
+	Badge(variant="warning" size="sm") {entry.draft_status === 'in_review' ? 'changes in review' : 'edited'}
 
 <script>
 	import { displayStatus } from '../shared/types'

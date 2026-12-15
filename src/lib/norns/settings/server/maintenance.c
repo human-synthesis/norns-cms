@@ -7,6 +7,7 @@ import type { Container } from '@human-synthesis/norns/server'
 export runMaintenance := async (c: Container) =>
 	out := {} as Record<string, any>
 	tasks := [
+		['content', 'content.service']
 		['users', 'auth.service']
 		['consent', 'consent.service']
 		['seo', 'seo.service']

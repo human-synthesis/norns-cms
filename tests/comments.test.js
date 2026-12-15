@@ -40,11 +40,15 @@ describe('where comments are on', () => {
 		await configure(c, { types: ['article', 'page'] });
 		expect(await comments(c).modeFor(pt, page)).toBe('open');
 		await configure(c, { types: [] });
-		const opened = await cms(c).save('page', page.id, { title: 'About', layout: 'markdown', body: 'x', commentsMode: 'open' }, null);
+		const update = async (type, id, raw) => {
+			await cms(c).save(type, id, raw, null);
+			return { entry: await cms(c).setStatus(type, id, 'published') };
+		};
+		const opened = await update('page', page.id, { title: 'About', layout: 'markdown', body: 'x', commentsMode: 'open' });
 		expect(await comments(c).modeFor(pt, opened.entry)).toBe('open');
-		const closed = await cms(c).save('article', article.id, { title: 'News', commentsMode: 'closed' }, null);
+		const closed = await update('article', article.id, { title: 'News', commentsMode: 'closed' });
 		expect(await comments(c).modeFor(at, closed.entry)).toBe('closed');
-		const off = await cms(c).save('article', article.id, { title: 'News', commentsMode: 'off' }, null);
+		const off = await update('article', article.id, { title: 'News', commentsMode: 'off' });
 		expect(await comments(c).modeFor(at, off.entry)).toBe('off');
 
 		await configure(c, { enabled: false });
@@ -173,6 +177,8 @@ describe('moderation and the rest of the CMS', () => {
 		await comments(c).post({ entryId: e.id, body: 'Bye' }, { user: member });
 		const mine = await comments(c).post({ entryId: keep.id, body: 'Mine' }, { user: member });
 		await cms(c).remove('article', e.id);
+		expect((await comments(c).list({})).total).toBe(2);
+		await cms(c).erase(e.id);
 		expect((await comments(c).list({})).total).toBe(1);
 		expect(await comments(c).byUser(member.id)).toHaveLength(1);
 		await c.resolve('auth.repo').update(member.id, { status: 'deleted' });

@@ -55,10 +55,11 @@ export class MediaRepo
 		return
 
 	async setUsage(entryId: number, mediaIds: number[]): Promise<void>
-		await @db.run 'DELETE FROM media_usage WHERE entry_id = ?', [entryId]
-		for id of mediaIds
-			await @db.run 'INSERT OR IGNORE INTO media_usage (media_id, entry_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM media WHERE id = ?)', [id, entryId, id]
+		await @db.batch [
+			['DELETE FROM media_usage WHERE entry_id = ?', [entryId]]
+			...mediaIds.map((id) => ['INSERT OR IGNORE INTO media_usage (media_id, entry_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM media WHERE id = ?)', [id, entryId, id]])
+		]
 		return
 
 	async usage(mediaId: number): Promise<any[]>
-		await @db.all 'SELECT e.id, e.type, e.title, e.slug FROM media_usage u JOIN entries e ON e.id = u.entry_id WHERE u.media_id = ?', [mediaId]
+		await @db.all "SELECT e.id, e.type, e.title || CASE WHEN e.deleted_at IS NULL THEN '' ELSE ' (in the trash)' END AS title, e.slug FROM media_usage u JOIN entries e ON e.id = u.entry_id WHERE u.media_id = ?", [mediaId]

@@ -48,7 +48,8 @@ export load := page.load
 		lang := loc.language
 		rest := loc.rest ?? '/'
 		segs := rest.split('/').filter(Boolean)
-		viewer := { preview: isStaff(user), member: can(user, 'content.members') }
+		// ?draft=1 shows staff the unpublished changes of an entry.
+		viewer := { preview: isStaff(user), draft: url.searchParams.get('draft') === '1', member: can(user, 'content.members') }
 		pageNo := Math.max 1, Number(url.searchParams.get('page')) || 1
 		articleType := cms(c).getType 'article'
 		section := (code: string) => articleType ? cms(c).sectionPath(articleType, code) : '/articles'

@@ -147,7 +147,10 @@ describe('redirects', () => {
 		const c = await bootApp();
 		const e = await publish(c, 'article', { title: 'One' });
 		await cms(c).save('article', e.id, { title: 'One', slug: 'two' }, null);
+		expect((await seo(c).redirects()).some((r) => r.from_path === '/articles/one')).toBe(false);
+		await cms(c).setStatus('article', e.id, 'published');
 		await cms(c).save('article', e.id, { title: 'One', slug: 'three' }, null);
+		await cms(c).setStatus('article', e.id, 'published');
 		const list = await seo(c).redirects();
 		const byFrom = Object.fromEntries(list.map((r) => [r.from_path, r.to_path]));
 		expect(byFrom['/articles/one']).toBe('/articles/three');

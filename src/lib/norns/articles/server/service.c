@@ -87,26 +87,31 @@ export class ArticlesService
 		from := await @repo.get fromId
 		into := await @repo.get intoId
 		return { ok: false, error: 'Pick two terms' } unless from && into && from.taxonomy === into.taxonomy && from.id !== into.id
-		for entryId of await @repo.entriesOf(fromId)
-			entry := await cms(@c).byId entryId
-			continue unless entry
-			data := { ...entry.data } as Record<string, any>
+		rename := (old: Record<string, any>) =>
+			data := { ...old }
 			if from.taxonomy === 'tag'
 				data.tags = (data.tags ?? []).map((t: string) => t.toLowerCase() === from.name.toLowerCase() ? into.name : t)
 			else if data.category === from.id
 				data.category = into.id
-			await @resave entry, data, user
+			data
+		// Unpublished changes may name the term while the live version does not.
+		edited := await cms(@c).list 'article', { status: 'edited', limit: 5000 }
+		for entryId of new Set([...await @repo.entriesOf(fromId), ...edited.map((e) => e.id)])
+			entry := await cms(@c).byId entryId
+			continue unless entry
+			await @resave entry, rename(entry.data), user, { live: true }
+			await @resave { ...entry, ...entry.draft }, rename(entry.draft.data), user if entry.draft
 		await @repo.remove fromId
 		{ ok: true, from, into }
 
-	async resave(entry: any, data: Record<string, any>, user: any)
+	async resave(entry: any, data: Record<string, any>, user: any, extra: Record<string, any> = {})
 		ct := cms(@c).getType entry.type
 		return unless ct
 		raw := { ...data, slug: entry.slug, visibility: entry.visibility } as Record<string, any>
 		for f of cms(@c).fields(ct)
 			if f.type === 'blocks' || f.type === 'repeater' || f.type === 'json'
 				raw[f.name] = JSON.stringify(data[f.name] ?? [])
-		await cms(@c).save ct.id, entry.id, raw, user
+		await cms(@c).save ct.id, entry.id, raw, user, extra
 		return
 
 	// Tag names → term ids, creating missing tags.

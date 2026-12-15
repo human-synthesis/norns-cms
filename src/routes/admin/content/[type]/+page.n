@@ -19,7 +19,28 @@
 			Checkbox(name="mine" value="1" checked!="{data.mine}")
 			span Only mine
 		Btn(type="submit" variant="secondary" icon="lucide:filter") Filter
-	DataTable(columns!="{columns}" rows!="{rows}" onrowclick!="{open}" emptyMessage="Nothing here yet.")
+	+if('data.status === "trash"')
+		+if('data.done === "erased"')
+			Banner(variant="success" icon="lucide:check") Deleted for good.
+		p.text-sm(class="text-fg-muted") Entries are deleted for good {data.trashDays} days after they were moved here.
+		+if('!data.entries.length')
+			EmptyState(icon="lucide:trash-2" title="The trash is empty")
+		+each('data.entries as e (e.id)')
+			.flex.flex-wrap.items-center.justify-between.gap-3.border-b.pb-3(class="border-border")
+				div
+					.font-medium {e.title || '(untitled)'}
+					.text-xs(class="text-fg-muted") Moved here {new Date(e.deleted_at).toLocaleString()}{data.languages.length > 1 ? ' · ' + e.locale : ''}
+				.flex.gap-2
+					+if('e.removable')
+						form(method="POST" action="?/restore")
+							input(type="hidden" name="id" value!="{e.id}")
+							Btn(type="submit" variant="secondary" size="sm" icon="lucide:rotate-ccw") Restore
+					+if('data.canErase')
+						form(method="POST" action="?/erase" onsubmit!="{confirmErase}")
+							input(type="hidden" name="id" value!="{e.id}")
+							Btn(type="submit" variant="danger" size="sm" icon="lucide:trash-2") Delete for good
+	+else
+		DataTable(columns!="{columns}" rows!="{rows}" onrowclick!="{open}" emptyMessage="Nothing here yet.")
 	+if('data.pages > 1')
 		.flex.items-center.justify-between.text-sm
 			span(class="text-fg-muted") Page {data.page} of {data.pages}
@@ -50,9 +71,13 @@
 			locale: e.locale
 			coverage: data.languages.map((l) => ((data.coverage[e.translation_group] ?? []).includes(l) ? '● ' : '○ ') + l).join('  ')
 			slug: (data.ct.basePath || '') + '/' + e.slug
-			status: displayStatus(e).replace('_', ' ') + (e.visibility === 'members' ? ' · members' : '')
-			updated: new Date(e.updated_at).toLocaleString()
+			status: displayStatus(e).replace('_', ' ') + (e.visibility === 'members' ? ' · members' : '') + (e.has_draft ? (e.draft_status === 'in_review' ? ' · changes in review' : ' · edited') : '')
+			updated: new Date(e.draft_at ?? e.updated_at).toLocaleString()
 		})
+
+	confirmErase := (e) =>
+		unless confirm('Delete this entry for good? This cannot be undone.')
+			e.preventDefault()
 
 	open := (row) => goto('/admin/content/' + data.ct.id + '/' + row.id)
 

@@ -1,6 +1,6 @@
 import type { Container } from '@human-synthesis/norns/server'
 import { registerEndpoint, apiError, validationError, paging, need, allow } from '../../api/server/public'
-import { cms, canEditEntry, canRemoveEntry, renderMarkdown, collectRefs } from './public'
+import { cms, canEditEntry, canRemoveEntry, renderMarkdown, collectRefs, TRASH_DAYS } from './public'
 import { can, audit } from '../../auth/server/public'
 import { aiAvailable, aiTranslateData } from '../../i18n/server/public'
 
@@ -16,6 +16,13 @@ entryOf := async (c: Container, ct: any, id: string) =>
 	entry := await cms(c).get(ct.id, Number(id))
 	need entry, 'Entry not found'
 
+// `version` in a body: refuse when someone saved since that version.
+conflict := (version: number) =>
+	apiError 409, 'Someone saved this entry since that version', { version }
+
+checkVersion := (entry: any, version: any) =>
+	throw conflict(entry.version) if version !== undefined && Number(version) !== entry.version
+
 parseAt := (v: any) =>
 	return undefined if v === undefined
 	return null if v == null || v === ''
@@ -26,7 +33,10 @@ parseAt := (v: any) =>
 // Status changes with the same rules as the editor: publishing needs
 // content.publish; submitting for review needs edit rights.
 setStatus := async (c: Container, ct: any, entry: any, status: string, publishAt: any, user: any) =>
-	if status === 'published' || (entry.status === 'published' && status !== 'published')
+	// Sending unpublished changes to review leaves the live version alone.
+	if status === 'in_review' && entry.draft
+		allow canEditEntry(user, entry), 'This key cannot edit this entry'
+	else if status === 'published' || (entry.status === 'published' && status !== 'published')
 		allow can(user, 'content.publish'), 'Publishing needs the content.publish capability'
 	else
 		allow canEditEntry(user, entry), 'This key cannot edit this entry'
@@ -50,7 +60,7 @@ export registerContentApi := (app: Container) =>
 		method: 'GET', path: '/content/:type', capability: 'content.view', tag: 'Content'
 		summary: 'List entries of a type'
 		query: [
-			{ name: 'status', description: 'draft | in_review | scheduled | published (live)' }
+			{ name: 'status', description: 'draft | in_review | scheduled | published (live) | edited (live with unpublished changes) | trash' }
 			{ name: 'q', description: 'Search titles and slugs' }
 			{ name: 'author', description: 'A user id, or "me"' }
 			{ name: 'locale', description: 'Only entries in this language' }
@@ -82,6 +92,7 @@ export registerContentApi := (app: Container) =>
 	registerEndpoint app, {
 		method: 'GET', path: '/content/:type/:id', capability: 'content.view', tag: 'Content'
 		summary: 'One entry, with its rendered HTML per Markdown field'
+		description: 'A published entry with unpublished changes carries them in draft; the other values are what the site shows.'
 		handler: async ({ c, params }) =>
 			ct := typeOf c, params.type
 			e := await entryOf c, ct, params.id
@@ -90,22 +101,24 @@ export registerContentApi := (app: Container) =>
 	registerEndpoint app, {
 		method: 'PATCH', path: '/content/:type/:id', capability: 'content.view', tag: 'Content'
 		summary: 'Update an entry: fields in data are merged into the current values'
-		description: 'Needs content.edit_any, or content.edit_own for your own unpublished entries. Saving a published entry changes the live site.'
-		body: { description: 'data (partial field values), slug, visibility', example: { data: { summary: 'Better summary.' } } }
+		description: 'Needs content.edit_any, or content.edit_own for your own unpublished entries. A published entry stays as it is on the site: the changes are kept in draft until POST …/status with published. With version, answers 409 when someone saved since.'
+		body: { description: 'data (partial field values), slug, visibility, markets, version (optional, from an earlier answer)', example: { data: { summary: 'Better summary.' }, version: 3 } }
 		handler: async ({ c, params, body, user }) =>
 			ct := typeOf c, params.type
 			e := await entryOf c, ct, params.id
 			allow canEditEntry(user, e), 'This key cannot edit this entry'
-			raw := { ...cms(c).rawFrom(ct, e.data), ...(body.data ?? {}), slug: body.slug ?? e.slug, visibility: body.visibility ?? e.visibility, markets: body.markets ?? e.markets }
-			r := await cms(c).save ct.id, e.id, raw, user
+			base := cms(c).working e
+			raw := { ...cms(c).rawFrom(ct, base.data), ...(body.data ?? {}), slug: body.slug ?? base.slug, visibility: body.visibility ?? base.visibility, markets: body.markets ?? base.markets }
+			r := await cms(c).save ct.id, e.id, raw, user, { version: (body.version === undefined ? null : Number(body.version)), publishAt: base.publishAt }
+			throw conflict(r.conflict.version) if !r.ok && r.conflict
 			throw validationError(r.issues) unless r.ok
 			await audit(c).log user, 'content.update', `${ct.id}#${e.id}`, { via: 'api', fields: Object.keys(body.data ?? {}) }
 			present c, ct, r.entry
 	}
 	registerEndpoint app, {
 		method: 'DELETE', path: '/content/:type/:id', capability: 'content.view', tag: 'Content'
-		summary: 'Delete an entry'
-		description: 'Needs content.delete, or content.edit_own for your own unpublished entries.'
+		summary: 'Move an entry to the trash'
+		description: `It can be restored for ${TRASH_DAYS} days. ` + 'Needs content.delete, or content.edit_own for your own unpublished entries.'
 		handler: async ({ c, params, user }) =>
 			ct := typeOf c, params.type
 			e := await entryOf c, ct, params.id
@@ -115,12 +128,37 @@ export registerContentApi := (app: Container) =>
 			{ deleted: e.id }
 	}
 	registerEndpoint app, {
+		method: 'POST', path: '/content/:type/:id/restore', capability: 'content.view', tag: 'Content'
+		summary: 'Take an entry out of the trash, as a draft'
+		handler: async ({ c, params, user }) =>
+			ct := typeOf c, params.type
+			e := need await cms(c).trashed(Number(params.id)), 'Not in the trash'
+			need e.type === ct.id, 'Not in the trash'
+			allow canRemoveEntry(user, e), 'This key cannot restore this entry'
+			entry := await cms(c).untrash e.id, user
+			await audit(c).log user, 'content.untrash', `${ct.id}#${e.id}`, { via: 'api', title: e.title }
+			present c, ct, entry
+	}
+	registerEndpoint app, {
+		method: 'DELETE', path: '/content/:type/:id/draft', capability: 'content.view', tag: 'Content'
+		summary: 'Discard the unpublished changes of a published entry'
+		handler: async ({ c, params, user }) =>
+			ct := typeOf c, params.type
+			e := await entryOf c, ct, params.id
+			allow canEditEntry(user, e), 'This key cannot edit this entry'
+			entry := await cms(c).discard ct.id, e.id, user
+			await audit(c).log user, 'content.discard', `${ct.id}#${e.id}`, { via: 'api', title: e.title }
+			present c, ct, entry
+	}
+	registerEndpoint app, {
 		method: 'POST', path: '/content/:type/:id/status', capability: 'content.view', tag: 'Content'
 		summary: 'Change status: draft, in_review, or published (now or scheduled with publishAt; an entry that is already live keeps its date unless publishAt is sent)'
-		body: { description: 'status, publishAt (ISO; future = scheduled)', example: { status: 'published', publishAt: '2026-11-01T09:00:00Z' } }
+		description: 'published puts unpublished changes live; in_review sends them to review while the live version stays. An entry without unpublished changes goes offline with draft or in_review.'
+		body: { description: 'status, publishAt (ISO; future = scheduled), version (optional)', example: { status: 'published', publishAt: '2026-11-01T09:00:00Z' } }
 		handler: async ({ c, params, body, user }) =>
 			ct := typeOf c, params.type
 			e := await entryOf c, ct, params.id
+			checkVersion e, body.version
 			present c, ct, await setStatus(c, ct, e, String(body.status ?? ''), body.publishAt, user)
 	}
 	registerEndpoint app, {

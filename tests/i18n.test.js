@@ -130,6 +130,8 @@ describe('translated content', () => {
 		expect(states.map((s) => [s.locale, s.isSource, s.outdated])).toEqual([['en', true, false], ['de', false, false]]);
 		await new Promise((r) => setTimeout(r, 5));
 		await cms(c).save('article', en.id, { ...cms(c).rawFrom(cms(c).getType('article'), en.data), title: 'Hello again', slug: en.slug }, owner);
+		expect((await cms(c).translations(en)).find((s) => s.locale === 'de').outdated).toBe(false);
+		await cms(c).setStatus('article', en.id, 'published');
 		expect((await cms(c).translations(en)).find((s) => s.locale === 'de').outdated).toBe(true);
 		await cms(c).markCurrent(await cms(c).get('article', tr.id));
 		expect((await cms(c).translations(en)).find((s) => s.locale === 'de').outdated).toBe(false);
@@ -170,6 +172,7 @@ describe('translated content', () => {
 			expect(head.canonical).toBe('https://site.com/de/impressum');
 		});
 		await cms(c).save('page', de.id, { title: 'Impressum', layout: 'markdown', body: 'Text', slug: 'impressum', markets: ['de'] }, owner);
+		await cms(c).setStatus('page', de.id, 'published');
 		await at(c, 'https://site.com/de/impressum', async (loc) => expect(await cms(c).resolve(loc.rest, {})).toBeNull());
 		await at(c, 'https://de.site.com/impressum', async (loc) => expect((await cms(c).resolve(loc.rest, {})).entry.title).toBe('Impressum'));
 	});

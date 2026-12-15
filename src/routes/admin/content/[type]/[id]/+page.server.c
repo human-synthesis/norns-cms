@@ -1,6 +1,6 @@
 import { page } from '@human-synthesis/norns/server'
 import { error, fail, redirect } from '@sveltejs/kit'
-import { cms, canEditEntry, formToObject, typeOrRedirect } from '$lib/norns/content/server/public'
+import { cms, canEditEntry, canRemoveEntry, diff, formToObject, typeOrRedirect } from '$lib/norns/content/server/public'
 import { requireCap, can, auth, audit } from '$lib/norns/auth/server/public'
 import { seo } from '$lib/norns/seo/server/public'
 import { settings } from '$lib/norns/settings/server/public'
@@ -35,16 +35,14 @@ publishDate := (raw: any, entry: any) =>
 	minute := (ms: any) => Math.floor(Number(ms) / 60000)
 	if at && entry?.published_at && minute(at) === minute(entry.published_at) then entry.published_at else at
 
-canRemove := (user: any, entry: any) =>
-	can(user, 'content.delete') || (can(user, 'content.edit_own') && entry?.author_id === user?.id && entry?.status !== 'published')
-
 export load := page.load
 	handler: async ({ container, params, url, user }) =>
 		requireCap user, 'content.view'
 		ct := typeOrRedirect container, params.type, url
 		entry := await entryOr404 container, ct, params.id
 		form := await cms(container).form ct.id
-		values := entry ? { ...entry.data, slug: entry.slug, visibility: entry.visibility, markets: entry.markets } : {}
+		working := entry ? cms(container).working(entry) : null
+		values := working ? { ...working.data, slug: working.slug, visibility: working.visibility, markets: working.markets } : {}
 		codes := cms(container).languages()
 		languageOf := (code: string) =>
 			l := i18n(container).language code
@@ -59,7 +57,10 @@ export load := page.load
 		author := entry?.author_id ? await auth(container).getUser(entry.author_id) : null
 		{
 			ct
-			entry
+			// The draft is in `values`; it need not travel twice.
+			entry: entry ? { ...entry, draft: null } : null
+			title: working?.title ?? ''
+			publishAt: working?.publishAt ?? entry?.published_at ?? null
 			form
 			values
 			saved: url.searchParams.get('saved') ?? ''
@@ -76,15 +77,25 @@ export load := page.load
 			perms: {
 				edit: canEditEntry(user, entry)
 				publish: can(user, 'content.publish')
-				remove: entry ? canRemove(user, entry) : false
+				remove: entry ? canRemoveEntry(user, entry) : false
 			}
 		}
+
+// Someone else saved first: who, when, and the fields that differ.
+describe := async (container: any, ct: any, conflict: any) =>
+	who := conflict.userId ? await auth(container).getUser(conflict.userId) : null
+	fields := [...cms(container).fields(ct), { name: 'slug', label: 'URL' }, { name: 'visibility', label: 'Visibility' }]
+	flat := (x: any) => ({ ...x.data, slug: x.slug, visibility: x.visibility })
+	{ version: conflict.version, by: who ? (who.name || who.email) : 'Someone', at: conflict.at, changes: diff(fields, flat(conflict.theirs), flat(conflict.mine)) }
 
 // Save the posted fields; returns the result or a fail() for the form.
 saveFrom := async (container: any, ct: any, entry: any, raw: any, user: any) =>
 	unless canEditEntry(user, entry)
 		throw error 403, 'You cannot edit this entry'
-	result := await cms(container).save ct.id, entry?.id ?? null, raw, user
+	version := entry && raw._version ? Number(raw._version) : null
+	result := await cms(container).save ct.id, entry?.id ?? null, raw, user, { version, publishAt: can(user, 'content.publish') ? publishDate(raw, entry) : undefined }
+	if !result.ok && result.conflict
+		return { failed: fail(409, { conflict: await describe(container, ct, result.conflict), values: raw }) }
 	unless result.ok
 		return { failed: fail(400, { errors: result.issues, values: raw }) }
 	if !entry
@@ -101,29 +112,25 @@ export actions := page.actions
 			raw := formToObject await event.request.formData()
 			{ failed, result } := await saveFrom container, ct, entry, raw, user
 			return failed if failed
-			// Saving a published entry is live at once, so a changed date is too.
-			at := publishDate raw, entry
-			if at && entry?.status === 'published' && at !== entry.published_at && can(user, 'content.publish')
-				await cms(container).setStatus ct.id, result.id, 'published', { publishAt: at, user }
-			throw redirect 303, `/admin/content/${ct.id}/${result.id}?saved=saved`
+			throw redirect 303, `/admin/content/${ct.id}/${result.id}?saved=${entry?.status !== 'published' ? 'saved' : (result.entry.has_draft ? 'draft' : 'same')}`
 
-	// Background save of drafts (never of published entries: that would
-	// change the live site without a decision). A new entry is created as soon
-	// as it is valid; the page then continues at its address.
+	// Background save, never visible on the site. A new entry is created as
+	// soon as it is valid; the page then continues at its address.
 	autosave:
 		run: async ({ container, event, user }) =>
 			ct := typeOr404 container, event.params.type
 			entry := await entryOr404 container, ct, event.params.id
-			return fail(400, { reason: 'it was published meanwhile; use Update' }) if entry?.status === 'published'
 			return fail(403, { reason: 'you cannot edit this entry' }) unless canEditEntry(user, entry)
 			raw := formToObject await event.request.formData()
 			{ failed, result } := await saveFrom container, ct, entry, raw, user
+			if failed?.data.conflict
+				return fail 409, { conflict: true, reason: `${failed.data.conflict.by} saved a newer version. Press \"Save draft\" to compare; nothing is overwritten.` }
 			if failed
 				issue := failed.data.errors?.[0]
 				name := issue?.path?.[0]?.key
 				label := (await cms(container).form(ct.id)).fields.find((f) => f.name === name)?.label ?? name
 				return fail 400, { reason: [label, issue?.message].filter(Boolean).join(': ') or 'some fields are not valid' }
-			{ id: result.id }
+			{ id: result.id, version: result.entry.version, draft: result.entry.has_draft }
 
 	submit:
 		run: async ({ container, event, user }) =>
@@ -132,6 +139,9 @@ export actions := page.actions
 			raw := formToObject await event.request.formData()
 			{ failed, result } := await saveFrom container, ct, entry, raw, user
 			return failed if failed
+			// Nothing differs from the live version: there is nothing to review,
+			// and it must not go offline.
+			throw redirect(303, `/admin/content/${ct.id}/${result.id}?saved=same`) if entry?.status === 'published' && !result.entry.has_draft
 			await cms(container).setStatus ct.id, result.id, 'in_review', { user }
 			await audit(container).log user, 'content.submit', `${ct.id}#${result.id}`, { title: result.entry.title }
 			throw redirect 303, `/admin/content/${ct.id}/${result.id}?saved=submitted`
@@ -194,6 +204,16 @@ export actions := page.actions
 			await audit(container).log user, 'seo.indexing_submit', `${ct.id}#${entry.id}`, { urls: r.sent }
 			throw redirect 303, `/admin/content/${ct.id}/${entry.id}?saved=indexed`
 
+	discard:
+		run: async ({ container, event, user }) =>
+			ct := typeOr404 container, event.params.type
+			entry := await entryOr404 container, ct, event.params.id
+			unless entry && canEditEntry(user, entry)
+				throw error 403, 'You cannot edit this entry'
+			await cms(container).discard ct.id, entry.id, user
+			await audit(container).log user, 'content.discard', `${ct.id}#${entry.id}`, { title: entry.title }
+			throw redirect 303, `/admin/content/${ct.id}/${entry.id}?saved=discarded`
+
 	unpublish:
 		run: async ({ container, event, user }) =>
 			requireCap user, 'content.publish'
@@ -211,7 +231,7 @@ export actions := page.actions
 			entry := await entryOr404 container, ct, event.params.id
 			unless entry
 				throw error 404, 'Entry not found'
-			unless canRemove(user, entry)
+			unless canRemoveEntry(user, entry)
 				throw error 403, 'You cannot delete this entry'
 			await cms(container).remove ct.id, entry.id, user
 			await audit(container).log user, 'content.delete', `${ct.id}#${entry.id}`, { title: entry.title }

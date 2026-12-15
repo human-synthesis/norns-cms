@@ -5,6 +5,8 @@
 				StatusBadge(entry!="{data.entry}")
 				+if('data.publicUrl')
 					Btn(href!="{data.publicUrl}" target="_blank" rel="noopener" variant="ghost" size="sm" icon!="{data.entry.status === 'published' ? 'lucide:external-link' : 'lucide:eye'}") {data.entry.status === 'published' ? 'View' : 'Preview'}
+					+if('drafted')
+						Btn(href!="{data.publicUrl + '?draft=1'}" target="_blank" rel="noopener" variant="ghost" size="sm" icon="lucide:eye") Preview changes
 	+if('data.languages.length > 1')
 		.lang-bar
 			span.text-sm.font-semibold {languageName(data.locale)}
@@ -33,6 +35,20 @@
 		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
 	+if('data.saved')
 		Banner(variant="success" icon="lucide:check") {savedMessage}
+	+if('form?.conflict')
+		Banner(variant="warning" icon="lucide:alert-triangle")
+			| {form.conflict.by} saved this entry on {new Date(form.conflict.at).toLocaleString()}, after you opened it. Your version is in the form below and is not saved. Save it to replace theirs (which stays in the history), or
+			|
+			a(href!="{'/admin/content/' + data.ct.id + '/' + data.entry.id}" data-sveltekit-reload) continue with their version
+			| .
+		+each('form.conflict.changes as ch (ch.name)')
+			.diff
+				.diff-label {ch.label}
+				.diff-cols
+					pre.diff-before {ch.before || '—'}
+					pre.diff-after {ch.after || '—'}
+		+if('form.conflict.changes.length')
+			p.text-xs(class="text-fg-subtle") Left: {form.conflict.by} · Right: you
 	+if('form?.errors')
 		Banner(variant="danger" icon="lucide:alert-triangle") Please fix the highlighted fields{errorTabs.length ? ' (on ' + errorTabs.join(', ') + ')' : ''}.
 	+if('!data.perms.edit')
@@ -70,6 +86,9 @@
 								Badge(size="sm") new
 						+if('saveNote')
 							p.text-xs.save-note(role="status" class!="{saving === 'failed' ? 'text-danger' : 'text-fg-subtle'}") {saveNote}
+						+if('drafted')
+							p.text-xs(class="text-fg-muted") The site still shows the published version. Your changes are kept as a draft until you publish them.
+						input(type="hidden" name="_version" value!="{version ?? ''}")
 						+if('!data.entry')
 							input(type="hidden" name="locale" value!="{data.locale}")
 						+if('data.markets.length > 1')
@@ -84,17 +103,17 @@
 								+each('VISIBILITIES as v (v.value)')
 									option(value!="{v.value}") {v.label}
 						+if('data.perms.publish')
-							Field(label!="{isLive ? 'Published on' : 'Publish at'}" name="publishAt" help!="{isLive ? 'Updating keeps this date. Change it to reorder, empty it for now.' : 'Empty: now. A future time schedules it.'}")
+							Field(label!="{isLive ? 'Published on' : 'Publish at'}" name="publishAt" help!="{isLive ? 'Publishing changes keeps this date. Change it to reorder, empty it for now.' : 'Empty: now. A future time schedules it.'}")
 								Input(type="datetime-local" name="publishAt" bind:value!="{publishAt}")
 							input(type="hidden" name="tzOffset" value!="{tzOffset}")
 						.flex.flex-col.gap-2
 							+if('data.perms.edit')
-								Btn(type="submit" variant="secondary" icon="lucide:save" class="w-full") Save
+								Btn(type="submit" variant="secondary" icon="lucide:save" class="w-full") Save draft
 								+if('data.perms.publish')
 									button.btn.btn-primary.w-full(type="submit" formaction="?/publish")
 										Icon(name="lucide:globe" size="size-4")
 										span {publishLabel}
-								+elseif('data.entry?.status !== "in_review"')
+								+elseif('!inReview')
 									button.btn.btn-primary.w-full(type="submit" formaction="?/submit")
 										Icon(name="lucide:send" size="size-4")
 										span Submit for review
@@ -117,12 +136,15 @@
 			+if('data.perms.publish && data.indexNow && data.entry.status === "published" && data.entry.published_at <= Date.now() && data.entry.visibility !== "members"')
 				form(method="POST" action="?/indexnow")
 					Btn(type="submit" variant="secondary" icon="lucide:send") Send to search engines
+			+if('data.perms.edit && drafted')
+				form(method="POST" action="?/discard" onsubmit!="{confirmDiscard}")
+					Btn(type="submit" variant="secondary" icon="lucide:rotate-ccw") Discard changes
 			+if('data.perms.publish && data.entry.status === "published"')
 				form(method="POST" action="?/unpublish")
 					Btn(type="submit" variant="secondary" icon="lucide:eye-off") {data.entry.published_at > Date.now() ? 'Cancel schedule' : 'Unpublish'}
 			+if('data.perms.remove')
 				form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
-					Btn(type="submit" variant="danger" icon="lucide:trash-2") Delete
+					Btn(type="submit" variant="danger" icon="lucide:trash-2") Move to trash
 
 <script>
 	import { onMount } from 'svelte'
@@ -136,7 +158,13 @@
 	{ data, form } := $props()
 
 	values := $derived form?.values ?? data.values
-	heading := $derived data.entry ? (data.entry.title || '(untitled)') : ('New ' + data.ct.label)
+	heading := $derived data.entry ? (data.title || '(untitled)') : ('New ' + data.ct.label)
+
+	// The version the next save starts from, and whether unpublished changes
+	// wait beside the live version; autosave moves both on.
+	version .= $derived form?.conflict?.version ?? data.entry?.version
+	drafted .= $derived !!data.entry?.has_draft
+	inReview := $derived (data.entry?.status === 'published' ? data.entry.draft_status : data.entry?.status) === 'in_review'
 
 	tab .= $state 'content'
 	live .= $state { ...data.values }
@@ -148,10 +176,10 @@
 	saveNote := $derived.by =>
 		return 'Saving…' if saving === 'saving'
 		return `Not saved: ${detail}` if saving === 'failed'
-		return (data.entry?.status === 'published' ? 'Changes not published yet' : 'Unsaved changes') if dirty
+		return 'Unsaved changes' if dirty
 		saving === 'saved' ? `Draft saved ${detail}` : ''
 
-	MESSAGES := { saved: 'Saved.', submitted: 'Saved and submitted for review. Editors have been notified.', published: 'Published.', scheduled: 'Scheduled.', unpublished: 'Unpublished; it is a draft again.', translated: 'Translation created as a draft, copied from the source. Translate the fields, then publish.', aitranslated: 'Translated by AI as a draft. Read it through, fix what needs fixing, then publish.', current: 'Marked as up to date with its source.', indexed: 'Sent to search engines through IndexNow.' } as Record<string, string>
+	MESSAGES := { saved: 'Saved.', draft: 'Saved as a draft. The site shows it when you publish the changes.', same: 'Nothing differs from the published version.', restored: 'Restored from the trash as a draft.', discarded: 'Changes discarded; this is the published version.', submitted: 'Saved and submitted for review. Editors have been notified.', published: 'Published.', scheduled: 'Scheduled.', unpublished: 'Unpublished; it is a draft again.', translated: 'Translation created as a draft, copied from the source. Translate the fields, then publish.', aitranslated: 'Translated by AI as a draft. Read it through, fix what needs fixing, then publish.', current: 'Marked as up to date with its source.', indexed: 'Sent to search engines through IndexNow.' } as Record<string, string>
 	translation := (code) => data.translations.find((x) => x.locale === code)
 	current := $derived data.translations.find((x) => x.id === data.entry?.id)
 	source := $derived data.translations.find((x) => x.isSource)
@@ -175,7 +203,8 @@
 
 	publishLabel := $derived.by =>
 		return 'Publish' unless data.entry
-		data.entry.status === 'published' ? 'Update' : 'Publish'
+		return 'Publish' unless data.entry.status === 'published'
+		isLive ? 'Publish changes' : 'Update schedule'
 
 	pad := (n) => String(n).padStart(2, '0')
 	isLive := $derived data.entry?.status === 'published' && data.entry.published_at <= Date.now()
@@ -183,7 +212,7 @@
 		return '' unless at
 		d := new Date(at)
 		`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-	publishAt .= $derived form?.values?.publishAt ?? toLocal(data.entry?.published_at)
+	publishAt .= $derived form?.values?.publishAt ?? toLocal(data.publishAt)
 	// The offset on that day, not today's: summer time moves it.
 	tzOffset := $derived publishAt ? new Date(publishAt).getTimezoneOffset() : 0
 
@@ -193,7 +222,14 @@
 		live[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value
 
 	confirmRemove := (e) =>
-		unless confirm('Delete this entry? This cannot be undone.')
+		unless confirm('Move this entry to the trash? It leaves the site now and can be restored for 30 days.')
+			e.preventDefault()
+
+	confirmDiscard := (e) =>
+		if confirm('Discard the unpublished changes? The site stays as it is, and the history keeps them.')
+			savedAs = null
+			dirty = false
+		else
 			e.preventDefault()
 
 	// What the form posts now, against what was last saved (see form-changes.js).
@@ -208,12 +244,14 @@
 			text := formOf().elements.namedItem(f.name)?.value
 			live[f.name] = text if text !== undefined && text !== live[f.name]
 
-	// Drafts autosave every 30 s while changed, new ones too; published entries
-	// only warn. One at a time, or a new entry would be created twice.
+	// Autosaves every 30 s while changed, new entries too; on a published entry
+	// into its draft. One at a time, or a new entry would be created twice.
+	// Stops once someone else has saved: only a person can decide then.
 	running .= null
+	outrun .= false
 	autosave := =>
 		check()
-		return if running || !dirty || data.entry?.status === 'published' || !data.perms.edit
+		return if running || outrun || !dirty || form?.conflict || !data.perms.edit
 		running = send().finally => running = null
 
 	send := async =>
@@ -223,9 +261,12 @@
 			res := await fetch('?/autosave', { method: 'POST', body: new FormData(formOf()), headers: { 'x-sveltekit-action': 'true', accept: 'application/json' } })
 			result := deserialize(await res.text())
 			if result.type !== 'success'
+				outrun = !!result.data?.conflict
 				throw new Error(result.data?.reason ?? (result.type === 'redirect' ? 'you are signed out' : result.error?.message ?? 'the server refused it'))
 			// Typed meanwhile? Then it still differs from what was sent.
 			savedAs = sent
+			version = result.data.version
+			drafted = result.data.draft
 			saving = 'saved'
 			detail = new Date().toLocaleTimeString()
 			check()
@@ -249,7 +290,7 @@
 		// The editors fill their hidden inputs first. After a refused save
 		// nothing on the page is saved yet.
 		start := setTimeout (=>
-			savedAs = form?.errors ? '' : snapshot(formEl)
+			savedAs = form?.errors || form?.conflict ? '' : snapshot(formEl)
 			check()
 		), 0
 		onsubmit := (e) =>

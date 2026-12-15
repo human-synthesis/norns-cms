@@ -22,6 +22,8 @@ export default (app: Container) =>
 	// Usage tracking: which entries reference which media (image fields and
 	// media: links in markdown). Guards deletes and drives re-rendering
 	// when alt text changes.
-	registerHook app, 'afterSave', 'media.usage', ({ c, ct, entry }) =>
-		media(c).setUsage entry.id, cms(c).mediaRefs(ct, entry.data)
+	track := ({ c, ct, entry }: any) =>
+		media(c).setUsage entry.id, [...new Set([...cms(c).mediaRefs(ct, entry.data), ...(entry.draft ? cms(c).mediaRefs(ct, entry.draft.data) : [])])]
+	registerHook app, 'afterSave', 'media.usage', track
+	registerHook app, 'draft', 'media.usage', track
 	registerMediaApi app

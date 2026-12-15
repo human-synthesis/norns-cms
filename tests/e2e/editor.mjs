@@ -4,7 +4,9 @@
 //   E2E_URL=http://localhost:8787 E2E_EMAIL=… E2E_PASSWORD=… bun tests/e2e/editor.mjs
 //
 // Checks that every kind of edit counts as a change, that autosave covers new
-// entries and says when it fails, and that updating keeps the publish date.
+// entries and says when it fails, that updating keeps the publish date, that a
+// published entry changes only when its draft is published, that two open tabs
+// cannot overwrite each other, and that the trash gives entries back.
 import { chromium } from 'playwright';
 
 const BASE = process.env.E2E_URL ?? 'http://localhost:8787';
@@ -92,14 +94,77 @@ const date = () => page.locator('input[name=publishAt]').inputValue();
 check((await date()) === '2025-07-01T10:30', `the date is shown, in local summer time (${await date()})`);
 await page.locator('input[name=title]').fill('Editor test 2');
 await settle();
-check((await note()) === 'Changes not published yet', 'a published entry says its changes are not live');
-await press('Update');
+check((await note()) === 'Unsaved changes', 'editing a published entry counts as a change');
+await press('Publish changes');
 check((await date()) === '2025-07-01T10:30', 'Update keeps it');
 await page.locator('input[name=publishAt]').fill('2025-01-15T09:00');
-await press('Update');
+await press('Publish changes');
 check((await date()) === '2025-01-15T09:00', 'it can be changed');
-await page.getByRole('button', { name: 'Delete', exact: true }).click();
-await page.waitForURL(/\/article$/);
+
+// --- a draft beside the live version -------------------------------------------------
+const visitor = await (await browser.newContext()).newPage();
+const site = BASE + new URL(await page.getByRole('link', { name: 'View', exact: true }).getAttribute('href'), BASE).pathname;
+const onSite = async () => {
+	await visitor.goto(site);
+	return (await visitor.locator('h1').first().textContent()).trim();
+};
+const title = page.locator('input[name=title]');
+await title.fill('Editor draft');
+await autosave();
+check(/^Draft saved/.test(await note()), `a published entry autosaves too (${await note()})`);
+check((await onSite()) === 'Editor test 2', 'and the site does not change');
+await open(path);
+check((await title.inputValue()) === 'Editor draft', 'the draft is there after a reload');
+const preview = await ctx.newPage();
+await preview.goto(BASE + (await page.getByRole('link', { name: 'Preview changes' }).getAttribute('href')));
+check((await preview.locator('h1').first().textContent()).trim() === 'Editor draft', 'staff can preview it');
+await preview.close();
+await visitor.goto(site + '?draft=1');
+check(!(await visitor.content()).includes('Editor draft'), 'a visitor cannot');
+await press('Discard changes');
+check((await title.inputValue()) === 'Editor test 2', 'Discard changes goes back to the live version');
+await title.fill('Editor draft 2');
+await press('Save draft');
+check((await onSite()) === 'Editor test 2', 'Save draft leaves the site alone');
+await press('Publish changes');
+check((await onSite()) === 'Editor draft 2', 'Publish changes puts it live');
+
+// --- two tabs ------------------------------------------------------------------------
+const other = await ctx.newPage();
+await other.goto(BASE + path);
+await other.waitForLoadState('networkidle');
+await other.locator('input[name=title]').fill('From the other tab');
+await Promise.all([other.waitForURL(/saved=/), other.getByRole('button', { name: 'Save draft', exact: true }).click()]);
+await title.fill('From this tab');
+await autosave();
+check(/^Not saved: .* saved a newer version/.test(await note()), `autosave does not overwrite the other tab (${await note()})`);
+await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+await page.getByText('after you opened it').waitFor();
+await settle();
+check((await title.inputValue()) === 'From this tab', 'a conflict keeps what was typed');
+const sides = await page.locator('.diff').first().innerText();
+check(sides.includes('From the other tab') && sides.includes('From this tab'), 'and shows both versions');
+await press('Save draft');
+check((await title.inputValue()) === 'From this tab', 'saving again replaces the other version');
+await open(`${path}/revisions`);
+check((await page.locator('.revision-list').innerText()).includes('From the other tab'), 'which stays in the history');
+await other.close();
+
+// --- trash ---------------------------------------------------------------------------
+const trash = async () => {
+	await open(path);
+	await page.getByRole('button', { name: 'Move to trash', exact: true }).click();
+	await page.waitForURL(/\/article$/);
+	await open('/admin/content/article?status=trash');
+};
+await trash();
+check((await visitor.goto(site)).status() === 404, 'an entry in the trash is off the site');
+await press('Restore');
+check(new URL(page.url()).pathname === path && (await title.inputValue()) === 'From this tab', 'Restore opens it again, with the newest text');
+check((await visitor.goto(site)).status() === 404, 'as a draft');
+await trash();
+await Promise.all([page.waitForURL(/done=erased/), page.getByRole('button', { name: 'Delete for good' }).first().click()]);
+check(await page.getByText('The trash is empty').isVisible(), 'Delete for good empties it');
 
 // --- blocks ------------------------------------------------------------------------
 await open('/admin/content/page/new');
@@ -121,7 +186,7 @@ check((await page.locator('.block-card .md-input').inputValue()) === 'In a block
 await page.getByRole('button', { name: 'Duplicate' }).click();
 await settle();
 check((await note()) === 'Unsaved changes', 'duplicating a block counts as a change');
-await Promise.all([page.waitForURL(/\/page$/), page.getByRole('button', { name: 'Delete', exact: true }).click()]);
+await Promise.all([page.waitForURL(/\/page$/), page.getByRole('button', { name: 'Move to trash', exact: true }).click()]);
 
 check(outside.length === 0, `no request leaves the site${outside.length ? ': ' + outside[0] : ''}`);
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);

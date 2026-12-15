@@ -34,13 +34,13 @@ export default (app: Container) =>
 	// IndexNow rules decide which go out automatically).
 	registerHook app, 'afterSave', 'seo.indexing', ({ c, ct, entry, prev }) =>
 		ix(c).changed ct, { now: entry, kind: 'updated', gone: (prev?.status === 'published' && prev.slug !== entry.slug ? prev : null) }
-	registerHook app, 'status', 'seo.indexing', ({ c, ct, entry, from, to }) =>
+	registerHook app, 'status', 'seo.indexing', ({ c, ct, entry, from, to, applied }) =>
+		// Unpublished changes going live: afterSave has just sent them.
+		return if applied && from === 'published' && to === 'published'
 		if to === 'published'
 			ix(c).changed ct, { now: entry, kind: (from === 'published' ? 'updated' : 'new') }
 		else if from === 'published'
 			ix(c).changed ct, { gone: entry }
-	registerHook app, 'delete', 'seo.indexing', ({ c, ct, entry }) =>
-		ix(c).changed(ct, { gone: entry }) if entry.status === 'published'
 
 	registerBlock app, {
 		...locationBlock

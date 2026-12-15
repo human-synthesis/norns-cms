@@ -68,13 +68,27 @@ curl -X POST https://your-site.example/api/v1/content/article/12/status \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{ "status": "published", "publishAt": "2026-11-01T09:00:00Z" }'
 
-# Change one field (the rest is kept)
+# Change one field (the rest is kept). On a published entry this is a draft: publish it with …/status
 curl -X PATCH https://your-site.example/api/v1/content/article/12 \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{ "data": { "summary": "A better summary." } }'
 ```
 
 The same rules as the admin apply: authors (`content.edit_own`) change only their own unpublished entries, publishing needs `content.publish`, and renaming a published entry's slug adds a 301 redirect.
+
+**Saving is not publishing.** `PATCH` on a published entry leaves the site as it is. The changes are kept in `draft`, beside the live values, and later `PATCH` calls build on them. Then:
+
+| To | Call |
+|---|---|
+| put the changes live | `POST /content/:type/:id/status` with `{ "status": "published" }` |
+| send them to review | the same with `{ "status": "in_review" }`; the live version stays |
+| drop them | `DELETE /content/:type/:id/draft` |
+
+A script that relied on `PATCH` changing the site needs the first call after it. Entries that are not published work as before.
+
+**Version checks.** Every entry has a `version` that goes up with each change. Send the one you read as `version` with `PATCH` or `/status`, and the call answers 409 (with the current version) when someone saved in between. Without it, the last save wins. `GET …/revisions` has both.
+
+**Trash.** `DELETE` moves an entry to the trash. `GET /content/:type?status=trash` lists it, `POST /content/:type/:id/restore` brings it back as a draft, and after 30 days the daily cleanup deletes it for good.
 
 ## Languages and localisations
 
