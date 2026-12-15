@@ -23,7 +23,10 @@ features := import.meta.glob './lib/norns/*/server/module.c', { eager: true }
 //   seoHandle       redirects, crawl outputs per locale/host, 404 log
 //   consentHandle   consent state → locals.consent; injects consented
 //                   scripts and the loader into public pages
-app := await boot {
+// Not `await boot`: a top-level await here leaves the built Worker unable to
+// start ("Top-level await in module is unsettled"), so each hook waits instead.
+// `bun run smoke` guards this.
+booting := boot {
 	features,
 	serializer: tronSerializer(),
 	extraHandle: [
@@ -36,5 +39,10 @@ app := await boot {
 	],
 }
 
-{ handle, handleError } := app
-export { handle, handleError }
+export handle := (input) =>
+	app := await booting
+	app.handle input
+
+export handleError := (input) =>
+	app := await booting
+	app.handleError input

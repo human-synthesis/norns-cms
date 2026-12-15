@@ -3,23 +3,16 @@
 // On Workers, vars, secrets and bindings live on the `env` of the
 // `cloudflare:workers` module (wrangler.toml [vars], `wrangler secret put`,
 // D1 / R2 bindings). SvelteKit 3 no longer puts them on `event.platform`;
-// adapter-cloudflare emulates the module in `bun run dev`. Under Bun / Node
-// and in tests the module does not exist and values come from process.env.
+// adapter-cloudflare emulates the module in `bun run dev`. In `bun test` a
+// stand-in with an empty env replaces it (tests/civet-loader.js) and values
+// come from process.env.
+// The import is static on purpose: a top-level `await import()` here leaves
+// the built Worker unable to start (`bun run smoke` guards this).
 // Feature code must not import `$env/*` or `cloudflare:workers` directly
 // (bun test cannot resolve them), so everything goes through envVar().
+import { env as workerEnv, waitUntil as workerWaitUntil } from 'cloudflare:workers';
 import { getScope } from '@human-synthesis/norns/server';
 
-/** @type {Record<string, any> | undefined} */
-let workerEnv;
-/** @type {((p: Promise<any>) => void) | undefined} */
-let workerWaitUntil;
-try {
-	const workers = await import('cloudflare:workers');
-	workerEnv = workers.env;
-	workerWaitUntil = workers.waitUntil;
-} catch {
-	workerEnv = undefined;
-}
 // adapter-cloudflare's dev emulation makes waitUntil() a no-op, so in dev
 // background work runs inline instead of being dropped.
 // Written out in full: Vite only replaces the literal import.meta.env.DEV.

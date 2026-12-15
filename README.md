@@ -23,7 +23,21 @@ The app runs on Cloudflare D1 whenever a `DB` binding is present (production thr
 
 Live at <https://norns-cms.humansynthesis.ai> on Cloudflare Workers + D1 (see `wrangler.toml`; the D1 database `norns-cms` already exists and its id is committed there). For a fresh account, create it once with `bunx wrangler d1 create norns-cms` and paste the printed `database_id` into `wrangler.toml`.
 
-To ship a change, either `bun run deploy` (build, apply migrations remotely, `wrangler deploy`) with a logged-in wrangler, or push to `main`: `.github/workflows/deploy.yml` runs lint, check, tests, build, `wrangler d1 migrations apply norns-cms --remote` and `wrangler deploy`. It needs the `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, D1: Edit) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Create the first admin on the production database with `bun run db:seed:remote`.
+A push to `main` never changes the live site. `.github/workflows/deploy.yml` runs lint, check, tests, build and a smoke test that starts the built Worker, then deploys to the preview. Production is a separate step by hand: **Actions → Deploy → Run workflow** on `main` (checks again, applies the migrations, deploys), or `bun run deploy` with a logged-in wrangler. It needs the `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, D1: Edit) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Create the first admin on the production database with `bun run db:seed:remote`.
+
+### Preview, once
+
+The preview (`norns-cms-preview`, `[env.preview]` in `wrangler.toml`) has its own database and media, so it cannot touch live content. The preview job is skipped until this is done:
+
+1. `bunx wrangler d1 create norns-cms-preview`, then add the printed `database_id` under `[[env.preview.d1_databases]]`.
+2. `bunx wrangler r2 bucket create norns-cms-preview-media`.
+3. Set the GitHub repository variable `PREVIEW_READY` to `true`.
+
+Optional: add yourself as a required reviewer of the GitHub environment `production`, so that a production run waits for approval.
+
+### Lockfile
+
+CI installs with `--frozen-lockfile`, so a deploy uses the versions that were tested. Inside the norns workspace Bun writes to the workspace's own lockfile, so after changing dependencies refresh this one from a copy of the repo outside the workspace: `bun install`, then commit `bun.lock`.
 
 Migrations live in `migrations/<feature>/`; `bun run d1:sync` mirrors them into the flat `migrations/d1/` folder wrangler reads. Run it after adding a migration and commit both.
 
@@ -68,7 +82,8 @@ bun run d1:sync        # mirror migrations/<feature>/ into migrations/d1/ for wr
 bun run migrate up     # SQLite-file mode: apply migrations (DATABASE_URL=file:... to override the path)
 bun run cms:seed       # SQLite-file mode: create the first admin
 bun run preview        # wrangler dev over the production build
-bun run deploy         # build + remote migrations + wrangler deploy (needs wrangler login)
+bun run smoke          # start the built Worker on an empty local D1 and request a few pages
+bun run deploy         # build + smoke + remote migrations + wrangler deploy (needs wrangler login)
 bun run lint           # norns lint
 bun run check          # norns check
 bun test               # feature tests through the DI container + architecture rules
@@ -81,7 +96,7 @@ src/hooks.server.c          security → session → SEO → consent handles
 src/routes/(site)/          public site and the members' account area
 src/routes/admin/           the admin
 src/lib/norns/<feature>/    auth · settings · content · pages · articles · media · mail · seo · consent
-worker/index.js             Worker entry with the daily maintenance cron
+tools/smoke.js              starts the built Worker and requests a few pages (bun run smoke)
 migrations/                 per-feature SQL, mirrored into migrations/d1/ for wrangler
 ```
 

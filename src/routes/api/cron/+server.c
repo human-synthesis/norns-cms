@@ -8,7 +8,7 @@ import { seo } from '$lib/norns/seo/server/public'
 // only runs the search engine notifications.
 DAILY := '17 3 * * *'
 
-// Called by the Worker's scheduled() handler (added to worker/index.js by
+// Called by the Worker's scheduled() handler (added to the built Worker by
 // tools/worker-cron.js after the build) with the CRON_SECRET secret and
 // the trigger's expression in x-cron. Without the secret set, the
 // endpoint is disabled. A call without x-cron runs everything.

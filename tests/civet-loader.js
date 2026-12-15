@@ -24,6 +24,13 @@ function withCivetExt(spec, importerDir) {
 plugin({
 	name: 'norns-civet',
 	setup(build) {
+		// Only workerd (and the adapter in dev) has this module. An empty env makes
+		// envVar() read process.env; without waitUntil, background work is awaited.
+		build.module('cloudflare:workers', () => ({
+			exports: { env: {}, waitUntil: undefined },
+			loader: 'object'
+		}));
+
 		build.onLoad({ filter: /\.(c|civet)$/ }, async ({ path }) => {
 			const source = await Bun.file(path).text();
 			const result = await compile(source, { js: true, filename: path });

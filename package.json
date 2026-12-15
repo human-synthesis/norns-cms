@@ -8,6 +8,7 @@
     "dev": "NODE_OPTIONS='--preserve-symlinks' norns dev",
     "build": "NODE_OPTIONS='--preserve-symlinks' norns build && bun tools/worker-cron.js",
     "preview": "wrangler dev",
+    "smoke": "bun tools/smoke.js",
     "prepare": "svelte-kit sync || echo ''",
     "check": "norns check",
     "check:svelte": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
@@ -20,7 +21,7 @@
     "d1:sync": "bun tools/d1-sync.js",
     "migrate": "norns migrate",
     "cms:seed": "bun tools/seed.js",
-    "deploy": "bun run build && wrangler d1 migrations apply norns-cms --remote && wrangler deploy",
+    "deploy": "bun run build && bun run smoke && wrangler d1 migrations apply norns-cms --remote && wrangler deploy",
     "domains": "bun tools/domains.js"
   },
   "devDependencies": {

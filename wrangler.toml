@@ -12,8 +12,11 @@
 # adapter-cloudflare's dev emulation reads this file and serves a local D1
 # from .wrangler/state/.
 
+# No `main` and no assets directory: adapter-cloudflare 9 writes the Worker to
+# .svelte-kit/cloudflare/worker/ with its own wrangler.json, and wrangler
+# dev / deploy follow .wrangler/deploy/config.json to it.
+
 name = "norns-cms"
-main = "worker/index.js"
 compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_als", "nodejs_compat"]
 
@@ -22,7 +25,6 @@ routes = [
 ]
 
 [assets]
-directory = ".svelte-kit/cloudflare"
 binding = "ASSETS"
 
 [observability]
@@ -30,7 +32,7 @@ enabled = true
 
 # Optional config. Secrets are set with `wrangler secret put <NAME>`, never here:
 #   CMS_SECRET      encrypts two-factor secrets at rest (required for 2FA in production)
-#   CRON_SECRET     authenticates the cron triggers (worker/index.js → /api/cron); without
+#   CRON_SECRET     authenticates the cron triggers (scheduled() → /api/cron); without
 #                   it neither housekeeping nor search engine notifications run on schedule
 #   AIOSIS_API_KEY  required: sends mail through Aiosis Emails (scope messages:send) from
 #                   signup@, signin@, notification@ and contact@ on MAIL_DOMAIN; without it
@@ -48,7 +50,7 @@ CMS_PUBLIC_URL = "https://norns-cms.humansynthesis.ai"
 # Sender domain set up in Aiosis Emails (Settings → Email → Mail domain wins).
 MAIL_DOMAIN = "aiosis.com"
 
-# Cron triggers → POST /api/cron (scheduled() is added to worker/index.js by
+# Cron triggers → POST /api/cron (scheduled() is added to the built Worker by
 # tools/worker-cron.js). Daily, "17 3 * * *" (the DAILY constant in
 # src/routes/api/cron/+server.c): housekeeping — expired sessions and links,
 # retention purges. Every one, including the half-hourly: search engine
@@ -66,4 +68,26 @@ bucket_name = "norns-cms-media"
 binding = "DB"
 database_name = "norns-cms"
 database_id = "1c69b792-cc7c-4126-a1c3-51e38fb375a0"
+migrations_dir = "migrations/d1"
+
+# Preview: a separate Worker with its own database and media, so nothing done
+# there reaches the live site. Built with CLOUDFLARE_ENV=preview; deployed by
+# .github/workflows/deploy.yml on every push to main once it is set up (see
+# "Deploying" in README.md). No custom domain, no cron triggers, no mail key.
+[env.preview]
+name = "norns-cms-preview"
+workers_dev = true
+routes = []
+
+[env.preview.triggers]
+crons = []
+
+[[env.preview.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "norns-cms-preview-media"
+
+# Add the database_id printed by `wrangler d1 create norns-cms-preview`.
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "norns-cms-preview"
 migrations_dir = "migrations/d1"

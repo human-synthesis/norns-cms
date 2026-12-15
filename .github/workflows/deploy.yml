@@ -1,23 +1,31 @@
 name: Deploy
 
-# Deploys norns-cms to Cloudflare Workers (norns-cms.humansynthesis.ai) on
-# every push to main. Requires two repo secrets:
+# Every push to main is checked, and the built Worker is started once, before
+# anything is deployed. Then:
+#
+#   push to main      → preview (norns-cms-preview, own database and media).
+#                       Skipped until the repository variable PREVIEW_READY is
+#                       "true"; see "Deploying" in README.md.
+#   "Run workflow"    → production (norns-cms.humansynthesis.ai), only by hand
+#                       and only from main.
+#
+# Requires two repo secrets:
 #   CLOUDFLARE_API_TOKEN  — token with Workers Scripts:Edit + D1:Edit
 #   CLOUDFLARE_ACCOUNT_ID — the account that owns the humansynthesis.ai zone
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -26,7 +34,7 @@ jobs:
           bun-version: '1.3.14'
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Lint (norns lint)
         run: bun run lint
@@ -40,18 +48,52 @@ jobs:
       - name: Build
         run: bun run build
 
-      - name: Apply D1 migrations
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          packageManager: bun
-          command: d1 migrations apply norns-cms --remote
+      - name: Smoke test (start the built Worker)
+        run: bun run smoke
 
-      - name: Deploy worker
-        uses: cloudflare/wrangler-action@v3
+  preview:
+    needs: verify
+    if: github.event_name == 'push' && vars.PREVIEW_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: deploy-preview
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          packageManager: bun
-          command: deploy
+          bun-version: '1.3.14'
+      - run: bun install --frozen-lockfile
+      - name: Build for preview
+        run: bun run build
+        env:
+          CLOUDFLARE_ENV: preview
+      - name: Apply D1 migrations (preview)
+        run: bunx wrangler d1 migrations apply norns-cms-preview --env preview --remote
+      - name: Deploy to preview
+        run: bunx wrangler deploy
+
+  production:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    concurrency: deploy-production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - run: bun install --frozen-lockfile
+      - name: Build
+        run: bun run build
+      - name: Apply D1 migrations
+        run: bunx wrangler d1 migrations apply norns-cms --remote
+      - name: Deploy
+        run: bunx wrangler deploy

@@ -28,8 +28,9 @@ src/
   lib/norns/<feature>/  server/module.c (DI + registrations), repo.c / service.c (private),
                         server/public.c (the ONLY cross-feature import), shared/ (pure), ui/ (.n)
   lib/components/       auto-imported app components (Stat, EmptyState, PageHead)
-worker/index.js         Worker entry, written by adapter-cloudflare on every build; tools/worker-cron.js (run
-                        by `bun run build`) appends scheduled() → POST /api/cron
+tools/worker-cron.js    run by `bun run build`: appends scheduled() → POST /api/cron to the Worker entry the
+                        adapter writes to .svelte-kit/cloudflare/worker/index.js
+tools/smoke.js          `bun run smoke`: starts the built Worker on an empty local D1 and requests a few pages
 migrations/<feature>/   source of truth (timestamped; applied in file-name order across features)
 migrations/d1/          flat mirror for wrangler — run `bun run d1:sync` after adding a migration
 tests/                  bun tests through the DI container; tests/e2e/browser.mjs (Playwright, opt-in)
@@ -119,7 +120,8 @@ bunx norns diag --template <f.n>  # Svelte source the compiler sees after Pug / 
 bun run db:migrate     # local D1 (.wrangler/state), read by `bun run dev` via the adapter's dev emulation
 bun run db:seed        # first admin on the local D1; db:migrate:remote / db:seed:remote for production
 bun run preview        # wrangler dev (workerd) over the production build — the closest thing to production
-bun run deploy         # build + remote migrations + wrangler deploy; needs a logged-in wrangler
+bun run smoke          # after a build: start the Worker and request a few pages (lint, check and tests cannot see a Worker that does not start)
+bun run deploy         # build + smoke + remote migrations + wrangler deploy; needs a logged-in wrangler
 ```
 
 **Storage.** `auth/server/db.js` exposes one async surface (`all`, `get`, `run`, `exec`) over two backends: D1 when `env.DB` from `cloudflare:workers` is present (production, and `bun run dev` through adapter-cloudflare's emulation; read only through `envVar()` / `binding()` in `settings/server/env.js`, since SvelteKit 3 no longer fills `event.platform`), otherwise the SQLite file at `DATABASE_URL` (`bun test`, a Bun/Node server without D1; under Node install `better-sqlite3`). Because `db` is resolved per request, `db`, repos and services are **transient** bindings (`app.bind`), never `single`. Every repo/service/facade call that touches the database returns a promise: always `await`.
