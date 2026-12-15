@@ -17,6 +17,7 @@ entryOf := async (c: Container, ct: any, id: string) =>
 	need entry, 'Entry not found'
 
 parseAt := (v: any) =>
+	return undefined if v === undefined
 	return null if v == null || v === ''
 	ms := typeof v === 'number' ? v : Date.parse(String(v))
 	throw apiError(400, 'publishAt must be an ISO date or a timestamp in ms') unless Number.isFinite(ms)
@@ -115,7 +116,7 @@ export registerContentApi := (app: Container) =>
 	}
 	registerEndpoint app, {
 		method: 'POST', path: '/content/:type/:id/status', capability: 'content.view', tag: 'Content'
-		summary: 'Change status: draft, in_review, or published (now or scheduled with publishAt)'
+		summary: 'Change status: draft, in_review, or published (now or scheduled with publishAt; an entry that is already live keeps its date unless publishAt is sent)'
 		body: { description: 'status, publishAt (ISO; future = scheduled)', example: { status: 'published', publishAt: '2026-11-01T09:00:00Z' } }
 		handler: async ({ c, params, body, user }) =>
 			ct := typeOf c, params.type

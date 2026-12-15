@@ -24,7 +24,7 @@
 +elseif('field.type === "textarea" || field.type === "code"')
 	Textarea(bind:value!="{value}" rows="3" class!="{field.type === 'code' ? 'font-mono text-xs' : ''}")
 +elseif('field.type === "lines"')
-	Textarea(value!="{Array.isArray(value) ? value.join('\\n') : (value ?? '')}" rows="3" oninput!="{(e) => value = e.currentTarget.value.split('\\n')}")
+	textarea.textarea(value!="{Array.isArray(value) ? value.join('\\n') : (value ?? '')}" rows="3" oninput!="{(e) => value = e.currentTarget.value.split('\\n')}")
 +elseif('field.type === "boolean"')
 	Switch(bind:checked!="{value}")
 +elseif('field.type === "select" || field.type === "term" || field.type === "reference"')

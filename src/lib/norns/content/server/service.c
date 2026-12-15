@@ -270,7 +270,11 @@ export class ContentService
 		prev := await @repo.get ct.id, id
 		return undefined unless prev
 		next := STATUSES.includes(status) ? status : 'draft'
-		await @repo.setStatus id, next, next === 'published' ? (opts.publishAt ?? null) : null
+		// Without a date, an entry that is already live keeps the one it has.
+		// `null` means now.
+		kept := prev.status === 'published' && prev.published_at && prev.published_at <= Date.now() ? prev.published_at : null
+		at := opts.publishAt === undefined ? kept : opts.publishAt
+		await @repo.setStatus id, next, next === 'published' ? at : null
 		entry := await @repo.get ct.id, id
 		await @runHooks 'status', { ct, entry, from: prev.status, to: next, user: opts.user }
 		entry

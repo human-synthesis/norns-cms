@@ -122,6 +122,20 @@ describe('publishing', () => {
 		expect((await cms(c).resolve('/articles/later')).entry.title).toBe('Later');
 	});
 
+	test('publishing again keeps the date, unless a new one is given', async () => {
+		const c = await bootApp();
+		const a = await cms(c).save('article', null, { title: 'Old' }, null);
+		const long = Date.now() - 86_400_000;
+		const date = async (opts) => (await cms(c).setStatus('article', a.id, 'published', opts)).published_at;
+		expect(await date({ publishAt: long })).toBe(long);
+		expect(await date()).toBe(long);
+		expect(await date({ publishAt: long - 5 })).toBe(long - 5);
+		expect(await date({ publishAt: null })).toBeGreaterThan(long);
+		// A scheduled entry published without a date goes live now.
+		await date({ publishAt: Date.now() + 3600_000 });
+		expect(await date()).toBeLessThanOrEqual(Date.now());
+	});
+
 	test('members-only entries resolve locked without their body for the public', async () => {
 		const c = await bootApp();
 		const a = await cms(c).save('article', null, { title: 'Secret', summary: 'Teaser', body: 'The **body**', visibility: 'members' }, null);

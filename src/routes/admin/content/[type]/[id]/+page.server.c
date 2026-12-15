@@ -27,6 +27,14 @@ parseLocal := (value: any, offsetMinutes: any) =>
 	return null unless Number.isFinite(ms)
 	ms + (Number(offsetMinutes) || 0) * 60000
 
+// The date to publish with: undefined keeps what is there, null is now. The
+// field holds minutes, so an untouched one must not cut off the seconds.
+publishDate := (raw: any, entry: any) =>
+	return undefined if raw.publishAt === undefined
+	at := parseLocal raw.publishAt, raw.tzOffset
+	minute := (ms: any) => Math.floor(Number(ms) / 60000)
+	if at && entry?.published_at && minute(at) === minute(entry.published_at) then entry.published_at else at
+
 canRemove := (user: any, entry: any) =>
 	can(user, 'content.delete') || (can(user, 'content.edit_own') && entry?.author_id === user?.id && entry?.status !== 'published')
 
@@ -93,19 +101,29 @@ export actions := page.actions
 			raw := formToObject await event.request.formData()
 			{ failed, result } := await saveFrom container, ct, entry, raw, user
 			return failed if failed
+			// Saving a published entry is live at once, so a changed date is too.
+			at := publishDate raw, entry
+			if at && entry?.status === 'published' && at !== entry.published_at && can(user, 'content.publish')
+				await cms(container).setStatus ct.id, result.id, 'published', { publishAt: at, user }
 			throw redirect 303, `/admin/content/${ct.id}/${result.id}?saved=saved`
 
 	// Background save of drafts (never of published entries: that would
-	// change the live site without a decision).
+	// change the live site without a decision). A new entry is created as soon
+	// as it is valid; the page then continues at its address.
 	autosave:
 		run: async ({ container, event, user }) =>
 			ct := typeOr404 container, event.params.type
 			entry := await entryOr404 container, ct, event.params.id
-			return fail(400, { autosave: 'skipped' }) unless entry && entry.status !== 'published' && canEditEntry(user, entry)
+			return fail(400, { reason: 'it was published meanwhile; use Update' }) if entry?.status === 'published'
+			return fail(403, { reason: 'you cannot edit this entry' }) unless canEditEntry(user, entry)
 			raw := formToObject await event.request.formData()
-			result := await cms(container).save ct.id, entry.id, raw, user
-			return fail(400, { autosave: 'invalid' }) unless result.ok
-			{ autosaved: Date.now() }
+			{ failed, result } := await saveFrom container, ct, entry, raw, user
+			if failed
+				issue := failed.data.errors?.[0]
+				name := issue?.path?.[0]?.key
+				label := (await cms(container).form(ct.id)).fields.find((f) => f.name === name)?.label ?? name
+				return fail 400, { reason: [label, issue?.message].filter(Boolean).join(': ') or 'some fields are not valid' }
+			{ id: result.id }
 
 	submit:
 		run: async ({ container, event, user }) =>
@@ -126,9 +144,9 @@ export actions := page.actions
 			raw := formToObject await event.request.formData()
 			{ failed, result } := await saveFrom container, ct, entry, raw, user
 			return failed if failed
-			at := parseLocal raw.publishAt, raw.tzOffset
+			at := publishDate raw, entry
 			scheduled := !!at && at > Date.now() + 60000
-			await cms(container).setStatus ct.id, result.id, 'published', { publishAt: scheduled ? at : (at ?? null), user }
+			await cms(container).setStatus ct.id, result.id, 'published', { publishAt: at, user }
 			await audit(container).log user, (scheduled ? 'content.schedule' : 'content.publish'), `${ct.id}#${result.id}`, { title: result.entry.title, at }
 			throw redirect 303, `/admin/content/${ct.id}/${result.id}?saved=${scheduled ? 'scheduled' : 'published'}`
 

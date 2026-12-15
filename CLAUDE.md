@@ -33,7 +33,7 @@ tools/worker-cron.js    run by `bun run build`: appends scheduled() → POST /ap
 tools/smoke.js          `bun run smoke`: starts the built Worker on an empty local D1 and requests a few pages
 migrations/<feature>/   source of truth (timestamped; applied in file-name order across features)
 migrations/d1/          flat mirror for wrangler — run `bun run d1:sync` after adding a migration
-tests/                  bun tests through the DI container; tests/e2e/browser.mjs (Playwright, opt-in)
+tests/                  bun tests through the DI container; tests/e2e/browser.mjs and editor.mjs (Playwright, opt-in)
 ```
 
 Features:
@@ -120,6 +120,7 @@ bunx norns diag --template <f.n>  # Svelte source the compiler sees after Pug / 
 bun run db:migrate     # local D1 (.wrangler/state), read by `bun run dev` via the adapter's dev emulation
 bun run db:seed        # first admin on the local D1; db:migrate:remote / db:seed:remote for production
 bun run preview        # wrangler dev (workerd) over the production build — the closest thing to production
+bun run icons          # after using a new `lucide:` icon: writes src/lib/icons.json (an icon missing there shows an empty box)
 bun run smoke          # after a build: start the Worker and request a few pages (lint, check and tests cannot see a Worker that does not start)
 bun run deploy         # build + smoke + remote migrations + wrangler deploy; needs a logged-in wrangler
 ```

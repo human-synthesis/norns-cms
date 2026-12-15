@@ -1,0 +1,130 @@
+// The editor in a browser, against a running server (see browser.mjs for how
+// to start one). Creates its own article and deletes it at the end.
+//
+//   E2E_URL=http://localhost:8787 E2E_EMAIL=… E2E_PASSWORD=… bun tests/e2e/editor.mjs
+//
+// Checks that every kind of edit counts as a change, that autosave covers new
+// entries and says when it fails, and that updating keeps the publish date.
+import { chromium } from 'playwright';
+
+const BASE = process.env.E2E_URL ?? 'http://localhost:8787';
+let failures = 0;
+const check = (ok, label) => {
+	console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
+	if (!ok) failures++;
+};
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ timezoneId: 'Europe/Bucharest' });
+const page = await ctx.newPage();
+const errors = [];
+const outside = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('request', (r) => !r.url().startsWith(BASE) && /^http/.test(r.url()) && outside.push(r.url()));
+page.on('dialog', (d) => d.accept());
+// Autosave runs every 30 s; the test moves the clock instead of waiting.
+await page.clock.install();
+
+const note = () => page.locator('.save-note').textContent({ timeout: 2000 }).then((t) => t.trim()).catch(() => '');
+const settle = async () => {
+	await page.clock.runFor(300);
+	await page.waitForTimeout(100);
+};
+const open = async (path) => {
+	await page.goto(BASE + path);
+	await page.waitForLoadState('networkidle');
+	await settle();
+};
+const autosave = async () => {
+	await page.clock.runFor(30_000);
+	await page.waitForTimeout(600);
+	await settle();
+};
+const press = async (name) => {
+	await Promise.all([page.waitForURL(/saved=/), page.getByRole('button', { name, exact: true }).click()]);
+	await page.waitForLoadState('networkidle');
+	await settle();
+};
+
+await open('/login');
+await page.locator('input[name=email]').fill(process.env.E2E_EMAIL);
+await page.locator('input[name=password]').fill(process.env.E2E_PASSWORD);
+await Promise.all([page.waitForURL(/\/admin/), page.locator('form button[type=submit]').first().click()]);
+
+// --- a new entry ---------------------------------------------------------------
+await open('/admin/content/article/new');
+check((await note()) === '', 'an untouched page has no changes');
+await page.locator('.md-input').first().fill('Text');
+await settle();
+check((await note()) === 'Unsaved changes', 'typing counts as a change');
+await autosave();
+check(/^Not saved: .*title/i.test(await note()), `without a title it says why (${await note()})`);
+await page.locator('input[name=title]').fill('Editor test');
+await autosave();
+check(/^Draft saved/.test(await note()), `a new entry is autosaved (${await note()})`);
+const path = new URL(page.url()).pathname;
+check(/\/article\/\d+$/.test(path), `and the page moves to its address (${path})`);
+
+// --- toolbar, failure, typing during a save ----------------------------------------
+await page.getByRole('button', { name: 'Heading', exact: true }).first().click();
+await settle();
+check((await note()) === 'Unsaved changes', 'a toolbar button counts as a change');
+await page.route('**/*autosave*', (r) => r.abort());
+await autosave();
+check(/^Not saved: no connection/.test(await note()), `a failed save is shown (${await note()})`);
+await page.unroute('**/*autosave*');
+await page.route('**/*autosave*', async (r) => {
+	await page.locator('input[name=title]').fill('Editor test, typed meanwhile');
+	await r.continue();
+});
+await autosave();
+check((await note()) === 'Unsaved changes', 'text typed during a save stays unsaved');
+await page.unroute('**/*autosave*');
+await autosave();
+await open(path);
+check((await page.locator('input[name=title]').inputValue()) === 'Editor test, typed meanwhile', 'the next autosave has it');
+check((await note()) === '', 'a reloaded page has no changes');
+
+// --- publish date ------------------------------------------------------------------
+await page.locator('input[name=publishAt]').fill('2025-07-01T10:30');
+await press('Publish');
+const date = () => page.locator('input[name=publishAt]').inputValue();
+check((await date()) === '2025-07-01T10:30', `the date is shown, in local summer time (${await date()})`);
+await page.locator('input[name=title]').fill('Editor test 2');
+await settle();
+check((await note()) === 'Changes not published yet', 'a published entry says its changes are not live');
+await press('Update');
+check((await date()) === '2025-07-01T10:30', 'Update keeps it');
+await page.locator('input[name=publishAt]').fill('2025-01-15T09:00');
+await press('Update');
+check((await date()) === '2025-01-15T09:00', 'it can be changed');
+await page.getByRole('button', { name: 'Delete', exact: true }).click();
+await page.waitForURL(/\/article$/);
+
+// --- blocks ------------------------------------------------------------------------
+await open('/admin/content/page/new');
+await page.locator('input[name=title]').fill('Blocks test');
+const layout = page.locator('select[name=layout]');
+if (await layout.count()) await layout.selectOption('blocks');
+await autosave();
+check(/^Draft saved/.test(await note()), `a page is autosaved (${await note()})`);
+await page.locator('.blocks-palette').getByRole('button', { name: 'Text', exact: true }).click();
+await settle();
+check((await note()) === 'Unsaved changes', 'adding a block counts as a change');
+await autosave();
+await page.locator('.block-card .md-input').fill('In a block');
+await settle();
+check((await note()) === 'Unsaved changes', 'typing in a block counts as a change');
+await autosave();
+await open(new URL(page.url()).pathname);
+check((await page.locator('.block-card .md-input').inputValue()) === 'In a block', 'block text was autosaved');
+await page.getByRole('button', { name: 'Duplicate' }).click();
+await settle();
+check((await note()) === 'Unsaved changes', 'duplicating a block counts as a change');
+await Promise.all([page.waitForURL(/\/page$/), page.getByRole('button', { name: 'Delete', exact: true }).click()]);
+
+check(outside.length === 0, `no request leaves the site${outside.length ? ': ' + outside[0] : ''}`);
+check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+await browser.close();
+console.log(failures ? `\n${failures} check(s) failed` : '\nall editor checks passed');
+process.exit(failures ? 1 : 0);

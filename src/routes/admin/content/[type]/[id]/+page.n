@@ -38,7 +38,7 @@
 	+if('!data.perms.edit')
 		Banner(variant="info" icon="lucide:lock") You can read this entry but not change it{data.entry?.status === 'published' ? ' — it is published' : ''}.
 	Form(action="?/save" form!="{form}" class="editor")
-		.editor-grid(onchange!="{track}" oninput!="{track}")
+		.editor-grid(onchange!="{track}" oninput!="{track}" bind:this!="{grid}")
 			.editor-main
 				+if('data.form.tabs.length > 1')
 					.editor-tabs(role="tablist")
@@ -68,8 +68,8 @@
 								StatusBadge(entry!="{data.entry}")
 							+else
 								Badge(size="sm") new
-						+if('autosaved')
-							p.text-xs(class="text-fg-subtle") Draft autosaved {autosaved}
+						+if('saveNote')
+							p.text-xs.save-note(role="status" class!="{saving === 'failed' ? 'text-danger' : 'text-fg-subtle'}") {saveNote}
 						+if('!data.entry')
 							input(type="hidden" name="locale" value!="{data.locale}")
 						+if('data.markets.length > 1')
@@ -84,8 +84,8 @@
 								+each('VISIBILITIES as v (v.value)')
 									option(value!="{v.value}") {v.label}
 						+if('data.perms.publish')
-							Field(label="Publish at" name="publishAt" help="Empty: now. A future time schedules it.")
-								Input(type="datetime-local" name="publishAt" value!="{publishAtValue}")
+							Field(label!="{isLive ? 'Published on' : 'Publish at'}" name="publishAt" help!="{isLive ? 'Updating keeps this date. Change it to reorder, empty it for now.' : 'Empty: now. A future time schedules it.'}")
+								Input(type="datetime-local" name="publishAt" bind:value!="{publishAt}")
 							input(type="hidden" name="tzOffset" value!="{tzOffset}")
 						.flex.flex-col.gap-2
 							+if('data.perms.edit')
@@ -126,7 +126,9 @@
 
 <script>
 	import { onMount } from 'svelte'
-	import { beforeNavigate } from '$app/navigation'
+	import { deserialize } from '$app/forms'
+	import { beforeNavigate, replaceState } from '$app/navigation'
+	import { snapshot, watchForm } from '$lib/norns/content/ui/form-changes'
 	import FieldEditor from '$lib/norns/content/ui/FieldEditor.n'
 	import StatusBadge from '$lib/norns/content/ui/StatusBadge.n'
 	import SeoPanel from '$lib/norns/seo/ui/SeoPanel.n'
@@ -139,8 +141,15 @@
 	tab .= $state 'content'
 	live .= $state { ...data.values }
 	dirty .= $state false
-	autosaved .= $state ''
-	tzOffset .= $state 0
+	grid .= $state null
+	// Autosave: '' | 'saving' | 'saved' | 'failed', with the time or the reason.
+	saving .= $state ''
+	detail .= $state ''
+	saveNote := $derived.by =>
+		return 'Saving…' if saving === 'saving'
+		return `Not saved: ${detail}` if saving === 'failed'
+		return (data.entry?.status === 'published' ? 'Changes not published yet' : 'Unsaved changes') if dirty
+		saving === 'saved' ? `Draft saved ${detail}` : ''
 
 	MESSAGES := { saved: 'Saved.', submitted: 'Saved and submitted for review. Editors have been notified.', published: 'Published.', scheduled: 'Scheduled.', unpublished: 'Unpublished; it is a draft again.', translated: 'Translation created as a draft, copied from the source. Translate the fields, then publish.', aitranslated: 'Translated by AI as a draft. Read it through, fix what needs fixing, then publish.', current: 'Marked as up to date with its source.', indexed: 'Sent to search engines through IndexNow.' } as Record<string, string>
 	translation := (code) => data.translations.find((x) => x.locale === code)
@@ -169,54 +178,102 @@
 		data.entry.status === 'published' ? 'Update' : 'Publish'
 
 	pad := (n) => String(n).padStart(2, '0')
-	publishAtValue := $derived.by =>
-		at := data.entry?.published_at
-		return '' unless at && at > Date.now()
+	isLive := $derived data.entry?.status === 'published' && data.entry.published_at <= Date.now()
+	toLocal := (at) =>
+		return '' unless at
 		d := new Date(at)
 		`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+	publishAt .= $derived form?.values?.publishAt ?? toLocal(data.entry?.published_at)
+	// The offset on that day, not today's: summer time moves it.
+	tzOffset := $derived publishAt ? new Date(publishAt).getTimezoneOffset() : 0
 
 	track := (e) =>
 		key := e.target?.name || e.target?.dataset?.field
 		return unless key && key !== 'publishAt'
 		live[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value
-		dirty = true
 
 	confirmRemove := (e) =>
 		unless confirm('Delete this entry? This cannot be undone.')
 			e.preventDefault()
 
-	// Drafts autosave every 30 s while changed; published entries only warn.
-	autosave := async =>
-		return unless dirty && data.entry && data.entry.status !== 'published' && data.perms.edit
-		formEl := document.querySelector('form.editor')
-		return unless formEl
-		res := await fetch('?/autosave', { method: 'POST', body: new FormData(formEl), headers: { 'x-sveltekit-action': 'true', accept: 'application/json' } })
-		body := await res.json().catch(=> ({}))
-		if body.type === 'success'
-			dirty = false
-			autosaved = new Date().toLocaleTimeString()
+	// What the form posts now, against what was last saved (see form-changes.js).
+	formOf := => grid?.closest('form')
+	savedAs .= null
+	check := =>
+		return unless formOf() && savedAs !== null
+		dirty = snapshot(formOf()) !== savedAs
+		// Toolbar buttons and image uploads write Markdown without an event.
+		for f of data.form.fields
+			continue unless f.type === 'markdown'
+			text := formOf().elements.namedItem(f.name)?.value
+			live[f.name] = text if text !== undefined && text !== live[f.name]
+
+	// Drafts autosave every 30 s while changed, new ones too; published entries
+	// only warn. One at a time, or a new entry would be created twice.
+	running .= null
+	autosave := =>
+		check()
+		return if running || !dirty || data.entry?.status === 'published' || !data.perms.edit
+		running = send().finally => running = null
+
+	send := async =>
+		sent := snapshot(formOf())
+		saving = 'saving'
+		try
+			res := await fetch('?/autosave', { method: 'POST', body: new FormData(formOf()), headers: { 'x-sveltekit-action': 'true', accept: 'application/json' } })
+			result := deserialize(await res.text())
+			if result.type !== 'success'
+				throw new Error(result.data?.reason ?? (result.type === 'redirect' ? 'you are signed out' : result.error?.message ?? 'the server refused it'))
+			// Typed meanwhile? Then it still differs from what was sent.
+			savedAs = sent
+			saving = 'saved'
+			detail = new Date().toLocaleTimeString()
+			check()
+			if location.pathname.endsWith('/new')
+				replaceState location.pathname.replace(/new$/, String(result.data.id)), {}
+		catch e
+			saving = 'failed'
+			detail = e instanceof TypeError ? 'no connection; trying again in 30 seconds' : e.message
 
 	onMount =>
-		tzOffset = new Date().getTimezoneOffset()
 		if form?.errors && errorTabIds.length && !errorTabIds.includes(tab)
 			tab = errorTabIds[0]
 		timer := setInterval(autosave, 30000)
 		warn := (e) =>
+			check()
 			if dirty
 				e.preventDefault()
 				e.returnValue = ''
 		window.addEventListener 'beforeunload', warn
-		formEl := document.querySelector('form.editor')
-		clean := => dirty = false
-		formEl?.addEventListener 'submit', clean
+		formEl := formOf()
+		// The editors fill their hidden inputs first. After a refused save
+		// nothing on the page is saved yet.
+		start := setTimeout (=>
+			savedAs = form?.errors ? '' : snapshot(formEl)
+			check()
+		), 0
+		onsubmit := (e) =>
+			if running
+				// Let it finish: it may be creating this very entry.
+				e.preventDefault()
+				button := e.submitter
+				running.then => formEl.requestSubmit(button)
+				return
+			savedAs = null
+			dirty = false
+		formEl.addEventListener 'submit', onsubmit
+		unwatch := watchForm formEl, check
 		=>
 			clearInterval timer
+			clearTimeout start
+			unwatch()
 			window.removeEventListener 'beforeunload', warn
-			formEl?.removeEventListener 'submit', clean
+			formEl.removeEventListener 'submit', onsubmit
 
 	// In-app navigation only; leaving the page is covered by beforeunload
 	// (browsers refuse confirm() while unloading).
 	beforeNavigate (nav) =>
+		check()
 		return if nav.type === 'leave' || nav.type === 'form' || !dirty
 		nav.cancel() unless confirm('You have unsaved changes. Leave anyway?')
 </script>
