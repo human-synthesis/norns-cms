@@ -3,6 +3,7 @@ import type { SettingsService } from './service'
 
 export { envVar, binding, backgroundTask, currentEvent, siteOrigin } from './env.js'
 export { securityHandle, buildCsp } from './security.js'
+export { pageCacheHandle } from './page-cache'
 export { sealValue, openValue, signValue } from './secrets.js'
 export { runMaintenance } from './maintenance'
 

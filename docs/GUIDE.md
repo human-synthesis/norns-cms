@@ -140,3 +140,12 @@ Deploys and pushes are user-gated: never push or run `wrangler deploy` without a
 - Keep `optimizeDeps.exclude: ['@human-synthesis/norns-ui']` in `vite.config.js`: otherwise a dev-time re-optimization hands `.n` files to esbuild ("No loader is configured for .n files").
 - `$lib` comes from `nornsCivetPlugin()`; `$app/environment` is now `$app/env`; the visitor's country is `event.request.cf`.
 - With `curl`, form actions need `-H 'Origin: http://localhost:5173'` (CSRF check) and `-H 'Accept: text/html'`; without Accept, SvelteKit answers in its JSON action protocol with status 200. Use `--data-urlencode 'body@file'` for multi-line Markdown; the container shell is `sh`, so `$'…'` does not work.
+
+## Page cache
+
+Settings → Site → *Page cache* keeps rendered public pages, feeds, sitemaps and `llms.txt` for the chosen minutes (Off by default). `pageCacheHandle` (`settings/server/page-cache.c`) runs before every other handle, so a hit makes no database query.
+
+- A page is stored only when its `load` sets `event.locals.cacheable = true` and it answers 200 to a person without a session. Crawl outputs (`.xml`, `.txt`, `.md`) always qualify.
+- **Nothing on a cacheable page may depend on who asks**, except what the handle knows about: country, Global Privacy Control, the cookie choice and the language negotiation on `/` are part of the key; the script nonce, the form time and the consent id are put in per visitor. A new per-visitor value needs the same treatment and a test in `tests/page-cache.test.js`, or the page must not set `cacheable`.
+- Changes are not pushed to the cache: a page is at most that many minutes old. Signed-in people always get the current page.
+- A new build starts with an empty cache. The response header `x-cms-cache` says `hit` or `miss`. The Cache API does nothing on `*.workers.dev`, so test it on a custom domain or with `bun run e2e site`.

@@ -16,6 +16,13 @@ export siteSettings := {
 			{ value: 'invite', label: 'Invite only — staff create client accounts' }
 			{ value: 'open', label: 'Open — anyone can register' }
 		] }
+		{ name: 'pageCache', label: 'Page cache', type: 'select', default: '0', required: true, help: 'Visitors get a stored copy of a page, which is much faster. A change shows on the site within this time; signed-in people always see the current page.', options: [
+			{ value: '0', label: 'Off' }
+			{ value: '1', label: '1 minute' }
+			{ value: '5', label: '5 minutes' }
+			{ value: '15', label: '15 minutes' }
+			{ value: '60', label: '1 hour' }
+		] }
 		{ name: 'imageResizing', label: 'Cloudflare Image Resizing', type: 'boolean', default: false, help: 'Serve resized images through /cdn-cgi/image (the zone must have it enabled)' }
 	]
 }

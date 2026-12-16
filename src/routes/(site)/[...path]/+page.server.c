@@ -44,6 +44,9 @@ switcherFor := (c: any, loc: any, pathIn: (code: string) => string | null) =>
 export load := page.load
 	handler: async ({ container, user, event, url }) =>
 		c := container
+		// Nothing here depends on who asks, except for signed-in people, who
+		// never get a cached page (pageCacheHandle).
+		event.locals.cacheable = true
 		loc := event.locals.locale
 		lang := loc.language
 		rest := loc.rest ?? '/'
