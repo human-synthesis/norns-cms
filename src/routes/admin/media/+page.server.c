@@ -3,12 +3,22 @@ import { fail } from '@sveltejs/kit'
 import { media } from '$lib/norns/media/server/public'
 import { requireCap, can, audit } from '$lib/norns/auth/server/public'
 
+PER_PAGE := 60
+
 export load := page.load
 	handler: async ({ container, url, user }) =>
 		requireCap user, 'media.view'
 		q := url.searchParams.get('q') ?? ''
 		kind := url.searchParams.get('kind') ?? ''
-		{ items: await media(container).list({ q, kind, limit: 200 }), q, kind, canUpload: can(user, 'media.upload'), total: await media(container).count() }
+		folder := url.searchParams.get('folder') ?? ''
+		pageNo := Math.max 1, Number(url.searchParams.get('page')) || 1
+		find := { q, kind, folder: folder || undefined }
+		[items, total, folders] := await Promise.all [
+			media(container).list { ...find, limit: PER_PAGE, offset: (pageNo - 1) * PER_PAGE }
+			media(container).count find
+			media(container).folders()
+		]
+		{ items, q, kind, folder, folders, canUpload: can(user, 'media.upload'), total, page: pageNo, pages: Math.max(1, Math.ceil(total / PER_PAGE)) }
 
 export actions := page.actions
 	upload:
@@ -20,7 +30,7 @@ export actions := page.actions
 			errors := [] as string[]
 			n .= 0
 			for file of files
-				r := await media(container).upload file, { authorId: user.id }
+				r := await media(container).upload file, { authorId: user.id, folder: String(fd.get('folder') ?? '') }
 				if r.ok
 					n++
 					await audit(container).log user, 'media.upload', r.media.filename, { id: r.media.id }

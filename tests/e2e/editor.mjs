@@ -108,6 +108,10 @@ check((await date()) === '2025-01-15T09:00', 'it can be changed');
 
 // --- a draft beside the live version -------------------------------------------------
 const visitor = await (await browser.newContext()).newPage();
+// Visitors may see a page from the cache for a few minutes; any other query
+// string is always rendered.
+const fresh = visitor.goto.bind(visitor);
+visitor.goto = (url, options) => fresh(`${url}${url.includes('?') ? '&' : '?'}fresh`, options);
 const site = BASE + new URL(await page.getByRole('link', { name: 'View', exact: true }).getAttribute('href'), BASE).pathname;
 const onSite = async () => {
 	await visitor.goto(site);

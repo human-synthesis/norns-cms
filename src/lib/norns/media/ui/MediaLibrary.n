@@ -2,9 +2,14 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 	.space-y-4
 		.flex.flex-wrap.items-center.gap-2
 			Input(bind:value!="{q}" placeholder="Search file names and alt text…" class="w-64" oninput!="{search}")
+			+if('folders.length')
+				Select(bind:value!="{folder}" aria-label="Folder" class="w-44" onchange!="{() => load()}")
+					option(value="") All folders
+					+each('folders as f (f.folder)')
+						option(value!="{f.folder}") {f.folder}
 			label.btn.btn-secondary.btn-sm.cursor-pointer
 				Icon(name="lucide:upload" size="size-3.5")
-				span {uploading ? 'Uploading…' : 'Upload'}
+				span {uploading ? `Uploading… ${Math.round(progress * 100)}%` : 'Upload'}
 				input.sr-only(type="file" accept!="{accept}" multiple onchange!="{upload}")
 		+if('error')
 			Banner(variant="danger" icon="lucide:alert-triangle") {error}
@@ -23,14 +28,22 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 								Icon(name="lucide:file-text" size="size-6")
 								span {m.filename}
 						span.media-tile-name {m.alt || m.filename}
+			+if('items.length < total')
+				Btn(variant="secondary" size="sm" loading!="{loading}" onclick!="{() => load(true)}") Show more ({total - items.length} left)
 
 <script>
+	import { uploadMedia } from './upload.js'
+
 	// Pick from or upload to the media library. Used by MediaPicker (image
 	// fields) and MarkdownEditor (insert image). JSON endpoints under
 	// /admin/api/media.
 	{ open = $bindable(false), onpick, accept = 'image/*' } .= $props()
 
 	items .= $state([])
+	total .= $state 0
+	folders .= $state []
+	folder .= $state ''
+	progress .= $state 0
 	q .= $state('')
 	loading .= $state(false)
 	uploading .= $state(false)
@@ -39,13 +52,16 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 
 	kind := $derived accept.startsWith('image') ? 'image' : ''
 
-	load := async =>
+	load := async (more = false) =>
 		loading = true
 		error = ''
 		try
-			res := await fetch(`/admin/api/media?kind=${kind}&q=${encodeURIComponent(q)}`)
+			res := await fetch(`/admin/api/media?kind=${kind}&q=${encodeURIComponent(q)}&folder=${encodeURIComponent(folder)}&offset=${more ? items.length : 0}`)
 			body := await res.json()
-			items = body.items ?? []
+			found := body.items ?? []
+			items = more ? [...items, ...found] : found
+			total = body.total ?? items.length
+			folders = body.folders ?? []
 		catch
 			error = 'Could not load the media library'
 		finally
@@ -53,7 +69,7 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 
 	search := =>
 		clearTimeout timer
-		timer = setTimeout(load, 250)
+		timer = setTimeout((=> load()), 250)
 
 	upload := async (e) =>
 		input := e.currentTarget // null after the first await
@@ -61,13 +77,9 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 		return unless files.length
 		uploading = true
 		error = ''
-		for file of files
-			fd := new FormData()
-			fd.append 'file', file
-			res := await fetch('/admin/api/media', { method: 'POST', body: fd })
-			body := await res.json().catch(=> ({}))
-			if !res.ok
-				error = body.message ?? body.error ?? 'Upload failed'
+		for file, i of files
+			r := await uploadMedia file, { folder, onprogress: (part) => progress = (i + part) / files.length }
+			error = r.error unless r.ok
 		uploading = false
 		input.value = ''
 		await load()

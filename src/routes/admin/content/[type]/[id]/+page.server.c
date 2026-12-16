@@ -39,8 +39,18 @@ export load := page.load
 	handler: async ({ container, params, url, user }) =>
 		requireCap user, 'content.view'
 		ct := typeOrRedirect container, params.type, url
-		entry := await entryOr404 container, ct, params.id
-		form := await cms(container).form ct.id
+		[entry, form, site, seoCfg, rules] := await Promise.all [
+			entryOr404 container, ct, params.id
+			cms(container).form ct.id
+			settings(container).get 'site'
+			settings(container).get 'seo'
+			seo(container).indexingRules()
+		]
+		[translations, author, revisions] := if entry then await Promise.all [
+			cms(container).translations entry
+			if entry.author_id then auth(container).getUser(entry.author_id) else null
+			cms(container).revisionCount entry.id
+		] else [[], null, 0]
 		working := entry ? cms(container).working(entry) : null
 		values := working ? { ...working.data, slug: working.slug, visibility: working.visibility, markets: working.markets } : {}
 		codes := cms(container).languages()
@@ -48,13 +58,9 @@ export load := page.load
 			l := i18n(container).language code
 			{ code, name: l.native || l.name || code }
 		locale := entry?.locale ?? (codes.includes(url.searchParams.get('lang') ?? '') ? url.searchParams.get('lang') : cms(container).defaultLanguage())
-		translations := entry ? await cms(container).translations(entry) : []
 		unless entry
 			for f of form.fields
 				values[f.name] = f.default if f.default !== undefined
-		site := await settings(container).get 'site'
-		seoCfg := await settings(container).get 'seo'
-		author := entry?.author_id ? await auth(container).getUser(entry.author_id) : null
 		{
 			ct
 			// The draft is in `values`; it need not travel twice.
@@ -71,9 +77,9 @@ export load := page.load
 			translations
 			ai: aiAvailable()
 			markets: i18n(container).markets().filter((m) => m.languages.some((l) => l.code === locale)).map((m) => ({ code: m.code, name: m.name }))
-			revisions: entry ? (await cms(container).revisions(entry.id)).length : 0
+			revisions
 			seoContext: { siteTitle: site.title, template: seoCfg.titleTemplate }
-			indexNow: (await seo(container).indexingRules()).enabled
+			indexNow: rules.enabled
 			perms: {
 				edit: canEditEntry(user, entry)
 				publish: can(user, 'content.publish')

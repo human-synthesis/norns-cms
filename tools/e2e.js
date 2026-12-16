@@ -27,7 +27,11 @@ try {
 		seed,
 		`INSERT INTO users (email, name, password_hash, role, kind, status, slug, email_verified_at, created_at) VALUES ('${email}', 'E2E', '${hashPassword(password)}', 'owner', 'staff', 'active', 'e2e', ${now}, ${now});
 INSERT INTO settings ("group", value, updated_at) VALUES ('site', '{"pageCache":"5","search":true}', ${now});
-INSERT INTO entries (type, locale, slug, status, title, data, rendered, translation_group, published_at, created_at, updated_at) VALUES ('article', 'en', 'garden-lamps', 'published', 'Garden lamps', '{"body":"How to choose **solar** lights."}', '{"body":"<p>How to choose <strong>solar</strong> lights.</p>"}', 1, ${now - 1000}, ${now}, ${now});\n`
+INSERT INTO entries (type, locale, slug, status, title, data, rendered, translation_group, published_at, created_at, updated_at) VALUES ('article', 'en', 'garden-lamps', 'published', 'Garden lamps', '{"body":"How to choose **solar** lights."}', '{"body":"<p>How to choose <strong>solar</strong> lights.</p>"}', 1, ${now - 1000}, ${now}, ${now});
+INSERT INTO entries_fts (rowid, title, body) VALUES (1, 'Garden lamps', 'How to choose solar lights.');
+INSERT INTO jobs (type, label, payload, status, attempts, error, run_at, created_at, updated_at) VALUES ('gone', 'Test', 'plain:{}', 'failed', 6, 'down', ${now}, ${now}, ${now});
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120)
+INSERT INTO entries (type, locale, slug, title, created_at, updated_at) SELECT 'page', 'en', 'filler-' || i, 'Filler ' || i, 1, 1 FROM n;\n`
 	);
 	worker.sql(seed);
 	const url = await worker.start();

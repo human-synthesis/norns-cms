@@ -153,3 +153,13 @@ Settings → Site → *Page cache* keeps rendered public pages, feeds, sitemaps 
 ## Background tasks
 
 `jobs(c).add(type, payload, { label, error, final })` hands over work that failed; `registerJob(app, { type, label, run(c, payload) })` in a `module.c` says how to do it. It runs again after 5 and 30 minutes, 2, 8 and 24 hours (at the next half-hourly cron), then stays on Admin → Failed tasks, where a person can retry it. `run` throws when it fails; an error with `final: true` is not retried by itself. Payloads are sealed with `CMS_SECRET`, never shown, and deleted when the task is done. IndexNow keeps its own queue of URLs (Admin → SEO → Search engines), because it sends them in batches.
+
+## Search
+
+`entries_fts` (FTS5) holds the title and readable text of every entry as it is on the site; unpublished changes are never in it. `EntriesRepo.index()` keeps it on save, publish and re-render. `cms(c).list(type, { q })`, the quick search and the API look in it too; `cms(c).search(q)` is for visitors (live, public entries in the request's language, best match first) and feeds `/search`, switched on in Settings → Site. After the migration, older entries are found by title only until Maintenance → *Re-render all* has run. `wrangler d1 export` cannot export a database with FTS5 tables: drop `entries_fts` in a copy first, or use D1 Time Travel for backups.
+
+Reference fields list up to 100 entries; with more, `ReferencePicker` finds them while typing (`/admin/options.json`).
+
+## Media
+
+A folder is only a name on the file. The address `/media/<key>` never changes: *Replace the file* puts new bytes of the same type behind it and raises `version`, which the CMS adds as `?v=` so that browsers fetch the new one (addresses with the current `v` are kept for a year, plain ones for an hour). The browser shrinks photos over 2560 pixels before the upload, unless that is switched off; *Cloudflare Image Resizing* in Settings → Site adds smaller sizes per screen.

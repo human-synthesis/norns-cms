@@ -231,7 +231,7 @@ describe('media', () => {
 		expect(up.ok).toBe(true);
 		expect(up.media.width).toBe(512);
 		expect(up.media.height).toBe(256);
-		expect(up.media.url).toMatch(/^\/media\/\d{4}\/\d{2}\/[a-f0-9]+-My-Photo\.png$/);
+		expect(up.media.url).toMatch(/^\/media\/\d{4}\/\d{2}\/[a-f0-9]+-My-Photo\.png\?v=1$/);
 		const fake = await media(c).upload(new File(['<svg onload=alert(1)>'], 'x.png', { type: 'image/png' }));
 		expect(fake.ok).toBe(false);
 	});

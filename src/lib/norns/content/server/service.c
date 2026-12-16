@@ -418,6 +418,9 @@ export class ContentService
 	revisions(entryId: number)
 		@repo.revisions entryId
 
+	revisionCount(entryId: number)
+		@repo.revisionCount entryId
+
 	revision(entryId: number, revId: number)
 		@repo.revision entryId, revId
 

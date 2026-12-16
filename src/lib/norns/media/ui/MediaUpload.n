@@ -1,0 +1,53 @@
+form.space-y-3(method="POST" action="/admin/media?/upload" enctype="multipart/form-data" onsubmit!="{send}")
+	.flex.flex-wrap.items-center.gap-3
+		input.text-sm(type="file" name="files" aria-label="Files to upload" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,application/pdf" required bind:this!="{input}")
+		Input(name="folder" aria-label="Folder" placeholder="Folder (optional)" list="upload-folders" maxlength="60" class="w-48" bind:value!="{into}")
+		datalist#upload-folders
+			+each('folders as f (f)')
+				option(value!="{f}")
+		label.flex.items-center.gap-2.text-sm
+			Checkbox(bind:checked!="{smaller}")
+			| Make large photos smaller
+		Btn(type="submit" variant="primary" icon="lucide:upload" loading!="{busy}") Upload
+	p.text-xs(class="text-fg-subtle") PNG, JPEG, GIF, WebP, AVIF or PDF, up to 10 MB each.
+	ul.space-y-1.text-sm(aria-live="polite")
+		+each('files as f (f.id)')
+			li.flex.items-center.gap-3
+				span.truncate.w-64 {f.name}
+				+if('f.error')
+					span.text-danger {f.error}
+				+elseif('f.done')
+					span(class="text-fg-muted") Uploaded
+				+else
+					Progress(value!="{Math.round(f.part * 100)}" aria-label!="{`Uploading ${f.name}`}" class="w-40")
+
+<script>
+	import { uploadMedia } from './upload.js'
+
+	// The upload form of the media library. Without JavaScript it posts to
+	// the page; with it, files go one by one and each shows its progress.
+	{ folder = '', folders = [], onuploaded } := $props()
+
+	into .= $state folder
+	smaller .= $state true
+	busy .= $state false
+	files .= $state []
+	input .= $state null
+	next .= 0
+
+	send := async (event) =>
+		event.preventDefault()
+		list := [...(input?.files ?? [])]
+		return if busy || !list.length
+		busy = true
+		files = list.map((file) => ({ id: next++, name: file.name, part: 0, done: false, error: '' }))
+		for file, i of list
+			r := await uploadMedia file, { folder: into, original: !smaller, onprogress: (part) => files[i].part = part }
+			if r.ok
+				files[i].done = true
+			else
+				files[i].error = r.error
+		busy = false
+		input.value = ''
+		onuploaded?.()
+</script>

@@ -116,7 +116,7 @@ export class UsersRepo
 		return
 
 	async sessionUser(id: string): Promise<any>
-		await @db.get `SELECT s.id AS session_id, s.expires_at, s.last_seen_at, u.${USER_COLS.split(', ').join(', u.')} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?`, [id, Date.now()]
+		await @db.get `SELECT s.id AS session_id, s.expires_at, s.last_seen_at, u.${USER_COLS.split(', ').join(', u.')}, (SELECT capabilities FROM roles WHERE id = u.role) AS role_capabilities FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?`, [id, Date.now()]
 
 	async touchSession(id: string, expiresAt: number): Promise<void>
 		await @db.run 'UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?', [Date.now(), expiresAt, id]

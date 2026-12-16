@@ -2,10 +2,7 @@
 	PageHead(title="Media" subtitle!="{data.total + ' files'}")
 	+if('data.canUpload')
 		Card
-			form.flex.flex-wrap.items-center.gap-3(method="POST" action="?/upload" enctype="multipart/form-data")
-				input.text-sm(type="file" name="files" aria-label="Files to upload" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,application/pdf" required)
-				Btn(type="submit" variant="primary" icon="lucide:upload") Upload
-				span.text-xs(class="text-fg-subtle") PNG, JPEG, GIF, WebP, AVIF or PDF, up to 10 MB each.
+			MediaUpload(folder!="{data.folder}" folders!="{data.folders.map((f) => f.folder)}" onuploaded!="{() => invalidateAll()}")
 	+if('form?.uploaded')
 		Banner(variant="success" icon="lucide:check") Uploaded {form.uploaded} file{form.uploaded === 1 ? '' : 's'}.
 	+if('form?.errors?.length || form?.error')
@@ -16,6 +13,11 @@
 			option(value="") All files
 			option(value="image") Images
 			option(value="document") Documents
+		+if('data.folders.length')
+			Select(name="folder" aria-label="Folder" value!="{data.folder}" class="w-48")
+				option(value="") All folders
+				+each('data.folders as f (f.folder)')
+					option(value!="{f.folder}") {f.folder} ({f.n})
 	+if('data.items.length === 0')
 		EmptyState(icon="lucide:image" title="No media yet") Upload images here, or paste them straight into the Markdown editor.
 	+else
@@ -33,7 +35,10 @@
 						span.media-badge no alt
 					+elseif('m.usage === 0')
 						span.media-badge.media-badge-muted unused
+		Pager(page!="{data.page}" pages!="{data.pages}")
 
 <script>
+	import { invalidateAll } from '$app/navigation'
+	import MediaUpload from '$lib/norns/media/ui/MediaUpload.n'
 	{ data, form } := $props()
 </script>

@@ -50,6 +50,7 @@ export cms := (c: Container) => {
 	erase: (id: number, user?: any) => svc(c).erase(id, user)
 	remove: (typeId: string, id: number, user?: any) => svc(c).remove(typeId, id, user)
 	revisions: (entryId: number) => svc(c).revisions(entryId)
+	revisionCount: (entryId: number) => svc(c).revisionCount(entryId)
 	revision: (entryId: number, revId: number) => svc(c).revision(entryId, revId)
 	restore: (typeId: string, id: number, revId: number, user: any) => svc(c).restore(typeId, id, revId, user)
 	rerender: (ids?: number[]) => svc(c).rerender(ids)

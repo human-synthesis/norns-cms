@@ -95,8 +95,8 @@ export class AuthService
 			return undefined
 		if Date.now() - (row.last_seen_at ?? 0) > 60 * 60 * 1000
 			await @repo.touchSession sessionId, Date.now() + (await @sessionDays(row.kind)) * DAY
-		{ session_id, expires_at, last_seen_at, ...user } := row
-		caps .= await @capabilitiesFor user.role
+		{ session_id, expires_at, last_seen_at, role_capabilities, ...user } := row
+		caps .= JSON.parse(role_capabilities || '[]') as string[]
 		mfa := @secondFactor()
 		needs2fa := !!mfa && await mfa.mustEnrol(@c, user)
 		// A member who must still set up two-factor keeps only their account

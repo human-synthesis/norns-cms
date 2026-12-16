@@ -336,6 +336,10 @@ export class EntriesRepo
 		rows := await @db.all 'SELECT r.*, u.email AS author_email, u.name AS author_name FROM revisions r LEFT JOIN users u ON u.id = r.author_id WHERE r.entry_id = ? ORDER BY r.id DESC LIMIT 50', [entryId]
 		rows.map((r: any) => ({ ...r, data: JSON.parse(r.data || '{}') }))
 
+	async revisionCount(entryId: number): Promise<number>
+		row := await @db.get 'SELECT COUNT(*) AS n FROM revisions WHERE entry_id = ?', [entryId]
+		Number(row?.n ?? 0)
+
 	async revision(entryId: number, id: number): Promise<any>
 		r := await @db.get 'SELECT * FROM revisions WHERE entry_id = ? AND id = ?', [entryId, id]
 		r ? { ...r, data: JSON.parse(r.data || '{}') } : undefined

@@ -49,3 +49,13 @@ await step('what visitors chose about cookies is theirs', async () => {
 	const html = await other.text();
 	assert.ok(!html.includes('a'.repeat(32)));
 });
+
+await step('the search page finds words of the text and prints what was typed as text', async () => {
+	const html = await (await get('/search?q=sol')).text();
+	assert.match(html, /href="\/articles\/garden-lamps"/);
+	assert.match(html, /<mark>solar<\/mark>/);
+	assert.match(html, /noindex/);
+	const odd = await get('/search?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+	assert.equal(odd.status, 200);
+	assert.ok(!(await odd.text()).includes('<script>alert(1)'));
+});

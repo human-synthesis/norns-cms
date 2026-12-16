@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { MediaRepo, Media } from './repo'
+import type { MediaRepo, Media, MediaQuery } from './repo'
 import { r2Storage, dirStorage, imageSize, sniffMime } from './storage.js'
 import { binding, envVar } from '../../settings/server/public'
 
@@ -9,6 +9,8 @@ export ALLOWED := ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/
 cleanName := (name: string) =>
 	base := name.split(/[\\/]/).pop() ?? 'file'
 	base.normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'file'
+
+export cleanFolder := (name: any) => String(name ?? '').replace(/[\u0000-\u001f\\/]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
 
 EXT := { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif', 'application/pdf': 'pdf' } as Record<string, string>
 
@@ -21,8 +23,9 @@ export class MediaService
 		bucket := binding 'MEDIA'
 		bucket ? r2Storage(bucket) : dirStorage(envVar('MEDIA_DIR') ?? 'data/media')
 
-	url(m: Media | { key: string }): string
-		`/media/${m.key}`
+	// Addresses with the version may be kept forever by browsers.
+	url(m: Media): string
+		`/media/${m.key}?v=${m.version ?? 1}`
 
 	// Responsive variants through Cloudflare Image Resizing when enabled.
 	variant(m: Media, width: number): string
@@ -33,28 +36,48 @@ export class MediaService
 		isImage := m.mime.startsWith('image/')
 		widths := [480, 960, 1440, 1920].filter((w) => !m.width || w < m.width)
 		srcset := isImage && @resizing && widths.length ? [...widths.map((w) => `${@variant(m, w)} ${w}w`), ...(m.width ? [`${@url(m)} ${m.width}w`] : [])].join(', ') : ''
-		{ id: m.id, url: @url(m), thumb: isImage ? @variant(m, 480) : '', srcset, width: m.width, height: m.height, alt: m.alt, caption: m.caption, mime: m.mime, filename: m.filename, size: m.size }
+		{ id: m.id, url: @url(m), thumb: isImage ? @variant(m, 480) : '', srcset, width: m.width, height: m.height, alt: m.alt, caption: m.caption, mime: m.mime, filename: m.filename, size: m.size, folder: m.folder }
 
-	async upload(file: File, meta: { alt?: string, caption?: string, authorId?: number | null } = {})
+	// Reads a file and checks what it really is.
+	async examine(file: File)
 		return { ok: false, error: 'Choose a file' } unless file && file.size
 		return { ok: false, error: `${file.name} is larger than 10 MB` } if file.size > MAX_BYTES
 		bytes := new Uint8Array(await file.arrayBuffer())
 		mime := sniffMime bytes
 		return { ok: false, error: `${file.name}: only PNG, JPEG, GIF, WebP, AVIF and PDF files are allowed` } unless mime && ALLOWED.includes(mime)
 		dims := mime.startsWith('image/') ? imageSize(bytes) : null
+		{ ok: true, bytes, mime, width: dims?.width ?? null, height: dims?.height ?? null }
+
+	async upload(file: File, meta: { alt?: string, caption?: string, folder?: string, authorId?: number | null } = {})
+		found := await @examine file
+		return { ok: false, error: found.error } unless found.ok
+		{ bytes, mime, width, height } := found as { bytes: Uint8Array, mime: string, width: number | null, height: number | null }
 		name := cleanName file.name
 		stem := name.replace(/\.[^.]+$/, '') || 'file'
 		d := new Date()
 		key := `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${randomBytes(6).toString('hex')}-${stem}.${EXT[mime]}`
 		await @storage().put key, bytes, mime
-		id := await @repo.insert { key, filename: name, mime, size: bytes.length, width: dims?.width ?? null, height: dims?.height ?? null, alt: meta.alt ?? '', caption: meta.caption ?? '', author_id: meta.authorId ?? null }
+		id := await @repo.insert { key, filename: name, mime, size: bytes.length, width, height, alt: meta.alt ?? '', caption: meta.caption ?? '', author_id: meta.authorId ?? null, folder: cleanFolder(meta.folder) }
+		{ ok: true, media: @present((await @repo.get id) as Media) }
+
+	// A new file behind the same address. It has to be the same type, because
+	// the address ends in it.
+	async replace(id: number, file: File)
+		m := await @repo.get id
+		return { ok: false, error: 'Not found' } unless m
+		found := await @examine file
+		return { ok: false, error: found.error } unless found.ok
+		{ bytes, mime, width, height } := found as { bytes: Uint8Array, mime: string, width: number | null, height: number | null }
+		return { ok: false, error: `Choose a ${EXT[m.mime].toUpperCase()} file: the address of this one ends in .${EXT[m.mime]}` } if mime !== m.mime
+		await @storage().put m.key, bytes, mime
+		await @repo.replaced id, { size: bytes.length, width, height }
 		{ ok: true, media: @present((await @repo.get id) as Media) }
 
 	async read(key: string)
 		m := await @repo.byKey key
 		return null unless m
 		obj := await @storage().get key, m.mime
-		obj ? { ...obj, mime: m.mime, filename: m.filename } : null
+		obj ? { ...obj, mime: m.mime, filename: m.filename, version: m.version, etag: `"${m.id}-${m.version}"` } : null
 
 	async get(id: number)
 		m := await @repo.get id
@@ -66,15 +89,18 @@ export class MediaService
 			out[m.id] = @present(m)
 		out
 
-	async list(q: any = {})
+	async list(q: MediaQuery = {})
 		rows := await @repo.list q
 		rows.map((m: any) => ({ ...@present(m), usage: Number(m.usage ?? 0), created_at: m.created_at }))
 
-	count()
-		@repo.count()
+	count(q: MediaQuery = {})
+		@repo.count q
 
-	update(id: number, fields: { alt?: string, caption?: string, filename?: string })
-		@repo.update id, fields
+	folders()
+		@repo.folders()
+
+	update(id: number, fields: { alt?: string, caption?: string, filename?: string, folder?: string })
+		@repo.update id, (if fields.folder === undefined then fields else { ...fields, folder: cleanFolder(fields.folder) })
 
 	usage(id: number)
 		@repo.usage id

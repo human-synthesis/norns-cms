@@ -16,6 +16,11 @@
 						Textarea(name="alt" value!="{data.m.alt}" rows="2" disabled!="{!data.canEdit}")
 					Field(label="Caption" name="caption")
 						Input(name="caption" value!="{data.m.caption}" disabled!="{!data.canEdit}")
+					Field(label="Folder" name="folder" help="Type a new name to make a folder.")
+						Input(name="folder" value!="{data.m.folder}" list="media-folders" maxlength="60" disabled!="{!data.canEdit}")
+					datalist#media-folders
+						+each('data.folders as folder (folder)')
+							option(value!="{folder}")
 					+if('data.canEdit')
 						Btn(type="submit" variant="primary" icon="lucide:save") Save
 			Card
@@ -42,6 +47,13 @@
 						+each('data.usage as u (u.id)')
 							li
 								a(href="/admin/content/{u.type}/{u.id}") {u.title || u.slug}
+			+if('data.canEdit')
+				Card
+					h2.text-sm.font-semibold.mb-2 Replace the file
+					form.space-y-3(method="POST" action="?/replace" enctype="multipart/form-data")
+						p.text-sm(class="text-fg-muted") Its address, alt text and every page that uses it stay the same.
+						input.text-sm(type="file" name="file" aria-label="New file" accept!="{data.m.mime}" required)
+						Btn(type="submit" variant="secondary" icon="lucide:refresh-cw") Replace
 			+if('data.canDelete')
 				form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
 					+if('data.usage.length')

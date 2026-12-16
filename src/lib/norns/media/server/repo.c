@@ -10,13 +10,22 @@ export type Media =
 	caption: string
 	author_id: number | null
 	created_at: number
+	folder: string
+	version: number
+
+export type MediaQuery =
+	q?: string
+	kind?: string      // image | document
+	folder?: string    // '' is "in no folder"; leave out for all
+	limit?: number
+	offset?: number
 
 export class MediaRepo
 	db: any
 	constructor(@db: any)
 
-	async insert(m: Omit<Media, 'id' | 'created_at'>): Promise<number>
-		r := await @db.run 'INSERT INTO media (key, filename, mime, size, width, height, alt, caption, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [m.key, m.filename, m.mime, m.size, m.width, m.height, m.alt, m.caption, m.author_id, Date.now()]
+	async insert(m: Omit<Media, 'id' | 'created_at' | 'version'>): Promise<number>
+		r := await @db.run 'INSERT INTO media (key, filename, mime, size, width, height, alt, caption, author_id, folder, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [m.key, m.filename, m.mime, m.size, m.width, m.height, m.alt, m.caption, m.author_id, m.folder, Date.now()]
 		r.lastInsertRowid
 
 	async get(id: number): Promise<Media | undefined>
@@ -29,7 +38,7 @@ export class MediaRepo
 		return [] unless ids.length
 		await @db.all `SELECT * FROM media WHERE id IN (${ids.map(=> '?').join(',')})`, ids
 
-	async list(q: { q?: string, kind?: string, limit?: number, offset?: number } = {}): Promise<any[]>
+	where(q: MediaQuery)
 		where := [] as string[]
 		params := [] as any[]
 		if q.q
@@ -39,15 +48,30 @@ export class MediaRepo
 			where.push "mime LIKE 'image/%'"
 		else if q.kind === 'document'
 			where.push "mime NOT LIKE 'image/%'"
+		if q.folder !== undefined
+			where.push 'folder = ?'
+			params.push q.folder
 		sql := where.length ? `WHERE ${where.join(' AND ')}` : ''
+		{ sql, params }
+
+	async list(q: MediaQuery = {}): Promise<any[]>
+		{ sql, params } := @where q
 		await @db.all `SELECT m.*, (SELECT COUNT(*) FROM media_usage u WHERE u.media_id = m.id) AS usage FROM media m ${sql} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...params, q.limit ?? 60, q.offset ?? 0]
 
-	async count(): Promise<number>
-		row := await @db.get 'SELECT COUNT(*) AS n FROM media', []
+	async count(q: MediaQuery = {}): Promise<number>
+		{ sql, params } := @where q
+		row := await @db.get `SELECT COUNT(*) AS n FROM media ${sql}`, params
 		Number(row?.n ?? 0)
 
-	async update(id: number, fields: { alt?: string, caption?: string, filename?: string }): Promise<void>
-		await @db.run 'UPDATE media SET alt = COALESCE(?, alt), caption = COALESCE(?, caption), filename = COALESCE(?, filename) WHERE id = ?', [fields.alt ?? null, fields.caption ?? null, fields.filename ?? null, id]
+	async folders(): Promise<{ folder: string, n: number }[]>
+		await @db.all "SELECT folder, COUNT(*) AS n FROM media WHERE folder != '' GROUP BY folder ORDER BY folder COLLATE NOCASE", []
+
+	async update(id: number, fields: { alt?: string, caption?: string, filename?: string, folder?: string }): Promise<void>
+		await @db.run 'UPDATE media SET alt = COALESCE(?, alt), caption = COALESCE(?, caption), filename = COALESCE(?, filename), folder = COALESCE(?, folder) WHERE id = ?', [fields.alt ?? null, fields.caption ?? null, fields.filename ?? null, fields.folder ?? null, id]
+		return
+
+	async replaced(id: number, file: { size: number, width: number | null, height: number | null }): Promise<void>
+		await @db.run 'UPDATE media SET size = ?, width = ?, height = ?, version = version + 1 WHERE id = ?', [file.size, file.width, file.height, id]
 		return
 
 	async remove(id: number): Promise<void>

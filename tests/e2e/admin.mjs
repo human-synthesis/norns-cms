@@ -83,13 +83,55 @@ check(await page.getByRole('link', { name: 'First article' }).isVisible(), 'bulk
 // --- every screen ------------------------------------------------------------
 const SCREENS = [
 	'', '/content/page', '/content/article', '/content/article/new', article.slice(6), article.slice(6) + '/revisions', '/content/article?status=trash',
-	'/taxonomy/category', '/taxonomy/tag', '/media', '/comments', '/settings/comments', '/forms', '/forms/1', '/forms/submissions', '/settings/forms',
+	'/taxonomy/category', '/taxonomy/tag', '/media', '/media/1', '/jobs', '/comments', '/settings/comments', '/forms', '/forms/1', '/forms/submissions', '/settings/forms',
 	'/seo', '/seo/redirects', '/seo/engines', '/settings/seo', '/consent', '/consent/scripts', '/consent/scripts/new', '/consent/log', '/settings/consent',
 	'/users?kind=staff', '/users?kind=client', '/users/new', '/users/1', '/roles', '/roles/new', '/profile',
 	'/settings', '/settings/site', '/settings/mail', '/settings/twofactor', '/settings/security',
 	'/localisation', '/localisation/new', '/localisation/languages', '/localisation/texts', '/security', '/security/countries', '/security/paths', '/security/cloudflare', '/protection',
 	'/developer', '/developer/docs', '/audit', '/mail', '/maintenance'
 ];
+// --- media: a large photo is made smaller, with progress, into a folder --------
+await page.goto(BASE + '/admin/media');
+await page.waitForLoadState('networkidle');
+const photo = await page.evaluate(async () => {
+	const canvas = Object.assign(document.createElement('canvas'), { width: 4000, height: 3000 });
+	const g = canvas.getContext('2d');
+	for (let i = 0; i < 4000; i++) {
+		g.fillStyle = `hsl(${(i * 47) % 360} 70% ${30 + (i % 40)}%)`;
+		g.fillRect((i * 97) % 4000, (i * 61) % 3000, 90, 90);
+	}
+	const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.95));
+	return [...new Uint8Array(await blob.arrayBuffer())];
+});
+await page.locator('input[name="files"]').setInputFiles({ name: 'big.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo) });
+await page.getByLabel('Folder', { exact: true }).first().fill('Photos');
+await page.getByRole('button', { name: 'Upload', exact: true }).click();
+await page.getByText('Uploaded', { exact: true }).waitFor();
+const item = await page.evaluate(() => fetch('/admin/api/media/1').then((r) => r.json()));
+check(item.width === 2560 && item.height === 1920 && item.size < photo.length, `a 4000 px photo becomes 2560 px wide (${photo.length} → ${item.size} bytes)`);
+check(item.folder === 'Photos' && (await page.locator('.media-tile').count()) === 1, 'it shows in the library, in its folder');
+check((await page.request.get(BASE + item.url)).headers()['cache-control'].includes('immutable'), 'and is served');
+
+// --- a reference field with many entries is searched -----------------------------
+await page.goto(BASE + '/admin/settings/site');
+await page.waitForLoadState('networkidle');
+const home = page.getByRole('combobox', { name: 'Home page' });
+await home.fill('Filler 119');
+await page.getByRole('option', { name: 'Filler 119' }).click();
+await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.getByRole('button', { name: /save/i }).first().click()]);
+await page.goto(BASE + '/admin/settings/site');
+await page.waitForFunction(() => [...document.querySelectorAll('input[role="combobox"]')].some((i) => i.value === 'Filler 119'));
+check(true, 'the home page is found while typing, saved, and shown again');
+
+// --- failed tasks ------------------------------------------------------------------
+await page.goto(BASE + '/admin/jobs');
+await page.waitForLoadState('networkidle');
+await page.getByRole('button', { name: 'Try now' }).click();
+await page.getByText('It failed again').waitFor();
+await page.getByRole('button', { name: 'Give up' }).click();
+await page.getByText('Nothing failed').waitFor();
+check(true, 'a failed task can be tried again and removed');
+
 const titles = new Map();
 for (const screen of SCREENS) {
 	const res = await page.goto(BASE + '/admin' + screen);
