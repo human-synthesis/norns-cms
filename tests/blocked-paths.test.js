@@ -10,7 +10,7 @@ import { DEFAULT_PATTERNS, PROTECTED, matches, patternProblem, looksLikeProbe, s
 async function request(c, path, waits = [], country = '') {
 	let reached = false;
 	const url = new URL(path, 'https://site.example');
-	const event = { url, request: new Request(url), locals: { container: c }, platform: { cf: { country }, context: { waitUntil: (p) => waits.push(p) } } };
+	const event = { url, request: Object.assign(new Request(url), { cf: { country } }), locals: { container: c }, platform: { context: { waitUntil: (p) => waits.push(p) } } };
 	const res = await blockHandle()({ event, resolve: async () => ((reached = true), new Response('page')) });
 	return { status: res.status, reached, body: await res.text() };
 }

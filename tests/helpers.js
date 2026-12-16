@@ -49,8 +49,7 @@ export function fakeEvent({ country = '', gpc = false, cookies = {}, path = '/' 
 	if (gpc) headers.set('sec-gpc', '1');
 	return {
 		url: new URL(`http://localhost${path}`),
-		platform: { cf: { country } },
-		request: { headers, method: 'GET' },
+		request: { headers, method: 'GET', cf: { country } },
 		cookies: { get: (k) => cookies[k] },
 		locals: {}
 	};

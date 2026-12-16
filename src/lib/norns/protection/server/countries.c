@@ -17,7 +17,7 @@ cache := new Map<any, { at: number, filter: any }>()
 pending := new Map<any, { hits: Map<string, { n: number, at: number }>, flushedAt: number }>()
 
 export countryOf := (event: any) =>
-	String(event?.request?.cf?.country ?? event?.platform?.cf?.country ?? event?.request?.headers?.get?.('cf-ipcountry') ?? '').toUpperCase()
+	String(event?.request?.cf?.country ?? event?.request?.headers?.get?.('cf-ipcountry') ?? '').toUpperCase()
 
 export class CountryFilter
 	repo: ProtectionRepo
