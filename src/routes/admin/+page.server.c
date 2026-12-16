@@ -4,10 +4,9 @@ import { auth, COOKIE, can } from '$lib/norns/auth/server/public'
 import { cms } from '$lib/norns/content/server/public'
 import { comments } from '$lib/norns/comments/server/public'
 import { forms } from '$lib/norns/forms/server/public'
+import { jobs } from '$lib/norns/jobs/server/public'
 import { mail } from '$lib/norns/mail/server/public'
 import { settings } from '$lib/norns/settings/server/public'
-
-DAY := 86_400_000
 
 export load := page.load
 	handler: async ({ container, user }) =>
@@ -21,13 +20,13 @@ export load := page.load
 			if may('content.edit_any') then cms(container).recent(8) else cms(container).list(null, { authorId: user.id, limit: 8, brief: true })
 			only 'comments.moderate', => comments(container).pending()
 			only 'forms.view', => forms(container).count({ status: 'new' })
-			only 'settings.manage', => mail(container).failures(Date.now() - 7 * DAY)
+			only 'settings.manage', => jobs(container).failed()
 			only 'settings.manage', (=> settings(container).get('site')), null
 		]
 		n := (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 		inReview := counts.reduce ((sum, c) => sum + c.review), 0
 		todo := [
-			{ count: failed, label: `${n failed, 'message', 'messages'} could not be sent this week`, href: '/admin/mail', icon: 'lucide:mail-x' }
+			{ count: failed, label: `${n failed, 'task', 'tasks'} failed and will not be tried again`, href: '/admin/jobs', icon: 'lucide:circle-alert' }
 			{ count: (reviews ? inReview : 0), label: `${n inReview, 'entry', 'entries'} waiting for review`, href: '#review', icon: 'lucide:eye' }
 			{ count: waiting, label: `${n waiting, 'comment', 'comments'} to approve`, href: '/admin/comments', icon: 'lucide:message-square' }
 			{ count: submissions, label: `${n submissions, 'new form submission', 'new form submissions'}`, href: '/admin/forms/submissions', icon: 'lucide:inbox' }

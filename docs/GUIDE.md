@@ -149,3 +149,7 @@ Settings → Site → *Page cache* keeps rendered public pages, feeds, sitemaps 
 - **Nothing on a cacheable page may depend on who asks**, except what the handle knows about: country, Global Privacy Control, the cookie choice and the language negotiation on `/` are part of the key; the script nonce, the form time and the consent id are put in per visitor. A new per-visitor value needs the same treatment and a test in `tests/page-cache.test.js`, or the page must not set `cacheable`.
 - Changes are not pushed to the cache: a page is at most that many minutes old. Signed-in people always get the current page.
 - A new build starts with an empty cache. The response header `x-cms-cache` says `hit` or `miss`. The Cache API does nothing on `*.workers.dev`, so test it on a custom domain or with `bun run e2e site`.
+
+## Background tasks
+
+`jobs(c).add(type, payload, { label, error, final })` hands over work that failed; `registerJob(app, { type, label, run(c, payload) })` in a `module.c` says how to do it. It runs again after 5 and 30 minutes, 2, 8 and 24 hours (at the next half-hourly cron), then stays on Admin → Failed tasks, where a person can retry it. `run` throws when it fails; an error with `final: true` is not retried by itself. Payloads are sealed with `CMS_SECRET`, never shown, and deleted when the task is done. IndexNow keeps its own queue of URLs (Admin → SEO → Search engines), because it sends them in batches.

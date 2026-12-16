@@ -3,6 +3,7 @@ import type { SeoRepo } from './repo'
 import { cms } from '../../content/server/public'
 import { settings, envVar, siteOrigin, currentEvent, backgroundTask } from '../../settings/server/public'
 import { i18n } from '../../i18n/server/public'
+import { jobs } from '../../jobs/server/public'
 import { googleAccessToken } from './google.js'
 
 // Search engine notifications.
@@ -268,8 +269,14 @@ export class IndexingService
 	// Cron: scheduled entries, the IndexNow queue, Google when changed.
 	async tick()
 		out := { scheduled: await @catchUp(), indexNow: await @flush() } as Record<string, any>
-		out.google = await @submitSitemaps() if (await @repo.state('google_dirty')) === '1'
+		if (await @repo.state('google_dirty')) === '1'
+			r := await @submitSitemaps()
+			out.google = r
+			await jobs(@c).add('google-sitemap', {}, { error: @problemOf(r), unique: true }) if r.ok === false
 		out
+
+	problemOf(r: any): string
+		r.error ?? (r.results ?? []).filter((x: any) => !x.ok).map((x: any) => `${x.sitemap}: ${x.status || 'no answer'}`).join(', ')
 
 	// Admin: one entry now, whatever the rules say (IndexNow must be on).
 	async submitEntry(ct: any, entry: any)

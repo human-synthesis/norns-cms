@@ -55,7 +55,10 @@ logOnly := => !!import.meta.env?.DEV || envVar('NODE_ENV') === 'test' || envVar(
 export class MailService
 	db: any
 	sender: () => Promise<Sender>
-	constructor(@db: any, @sender: () => Promise<Sender>)
+	// Takes over a message that was not sent: final when trying again by
+	// itself cannot help (refused address, no key).
+	later: (msg: Message, error: string, final: boolean) => Promise<any>
+	constructor(@db: any, @sender: () => Promise<Sender>, @later: (msg: Message, error: string, final: boolean) => Promise<any>)
 
 	// 'aiosis' sends; 'log' only records (dev, tests); 'missing' means the
 	// required AIOSIS_API_KEY is not set and nothing can be sent.
@@ -63,7 +66,18 @@ export class MailService
 		return 'aiosis' if envVar('AIOSIS_API_KEY')
 		logOnly() ? 'log' : 'missing'
 
+	// A message that fails becomes a background task, which retries it.
 	async send(msg: Message): Promise<{ ok: boolean, provider: string, error?: string, id?: string }>
+		{ final, ...r } := await @deliver msg
+		unless r.ok
+			try
+				await @later msg, r.error ?? '', !!final
+			catch e
+				console.error 'mail: could not queue the retry', e
+		r
+
+	// One attempt, recorded in the log.
+	async deliver(msg: Message): Promise<{ ok: boolean, provider: string, error?: string, id?: string, final?: boolean }>
 		provider := @provider()
 		html := msg.html ?? toHtml(msg.text)
 		if provider === 'log'
@@ -74,7 +88,7 @@ export class MailService
 			error := 'AIOSIS_API_KEY is not set'
 			console.error `[mail] not sent to ${msg.to}: ${error}`
 			await @record msg, provider, 'failed', '', error
-			return { ok: false, provider, error }
+			return { ok: false, provider, error, final: true }
 		from := await @sender()
 		payload := { to: msg.to, subject: msg.subject, text: msg.text, html, fromEmail: fromAddress(msg.purpose, from), fromName: msg.fromName || from.fromName } as Record<string, any>
 		replyTo := msg.replyTo || from.replyTo
@@ -88,7 +102,7 @@ export class MailService
 				return { ok: true, provider, id: body.id }
 			detail := String(body.message ?? `HTTP ${res.status}`).slice(0, 300)
 			await @record msg, provider, 'failed', '', `${res.status} ${detail}`
-			{ ok: false, provider, error: detail }
+			{ ok: false, provider, error: detail, final: res.status !== 429 && res.status < 500 }
 		catch e
 			await @record msg, provider, 'failed', '', String(e).slice(0, 300)
 			{ ok: false, provider, error: 'Mail provider unreachable' }

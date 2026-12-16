@@ -2,6 +2,7 @@ import type { Container } from '@human-synthesis/norns/server'
 import { MailService } from './service'
 import { registerAdminNav } from '../../content/server/public'
 import { registerSettings, settings, envVar, siteOrigin } from '../../settings/server/public'
+import { jobs, registerJob } from '../../jobs/server/public'
 import { registerMailApi } from './api'
 import { mailSettings } from '../shared/settings'
 
@@ -19,7 +20,13 @@ senderFor := (c: Container) => async =>
 	}
 
 export default (app: Container) =>
-	app.bind 'mail.service', (c: Container) => new MailService c.resolve('db'), senderFor(c)
+	app.bind 'mail.service', (c: Container) => new MailService c.resolve('db'), senderFor(c), (msg, error, final) => jobs(c).add 'mail', msg, { label: `${msg.subject} → ${msg.to}`, error, final }
+	registerJob app, {
+		type: 'mail', label: 'Email'
+		run: async (c, msg) =>
+			r := await (c.resolve('mail.service') as MailService).deliver msg
+			throw Object.assign(new Error(r.error), { final: r.final }) unless r.ok
+	}
 	registerSettings app, mailSettings
 	registerAdminNav app, { id: 'logs-mail', parent: 'logs', label: 'Mail log', href: '/admin/mail', order: 2, capability: 'settings.manage' }
 	registerMailApi app

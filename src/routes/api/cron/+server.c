@@ -2,6 +2,7 @@ import { route } from '@human-synthesis/norns/server'
 import { json, error } from '@sveltejs/kit'
 import { timingSafeEqual } from 'node:crypto'
 import { envVar, runMaintenance } from '$lib/norns/settings/server/public'
+import { jobs } from '$lib/norns/jobs/server/public'
 import { seo } from '$lib/norns/seo/server/public'
 
 // The daily trigger in wrangler.toml; every other trigger (half-hourly)
@@ -21,6 +22,10 @@ export POST := route
 		cron := event.request.headers.get('x-cron') ?? ''
 		out := {} as Record<string, any>
 		out.maintenance = await runMaintenance(container) if !cron || cron === DAILY
+		try
+			out.jobs = await jobs(container).runDue()
+		catch e
+			out.jobs = { error: String(e) }
 		try
 			out.indexing = await seo(container).indexingTick()
 		catch e

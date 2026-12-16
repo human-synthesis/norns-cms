@@ -1,0 +1,27 @@
+.space-y-6
+	PageHead(title="Failed tasks" subtitle="Email and search engine messages that did not go through. They are tried again by themselves for a day and a half; after that they wait here for you.")
+	FormStatus(form!="{form}")
+	+if('form?.saved')
+		Banner(variant="success" icon="lucide:check") {form.saved}
+	+if('data.jobs.length === 0')
+		EmptyState(icon="lucide:circle-check" title="Nothing failed")
+	+else
+		.space-y-2
+			+each('data.jobs as j (j.id)')
+				Card
+					.flex.flex-wrap.items-center.gap-3
+						.min-w-0.flex-1
+							p.font-medium {j.kind}{j.label ? `: ${j.label}` : ''}
+							p.text-sm.text-danger {j.error}
+							p.text-xs(class="text-fg-muted") {j.attempts} {j.attempts === 1 ? 'attempt' : 'attempts'} · {j.status === 'queued' ? `next one after ${when(j.run_at)}` : `last one ${when(j.updated_at)}`}
+						Badge(size="sm" variant!="{j.status === 'failed' ? 'danger' : 'default'}") {LABELS[j.status]}
+						form.flex.gap-2(method="POST")
+							input(type="hidden" name="id" value!="{j.id}")
+							Btn(type="submit" size="sm" variant="secondary" icon="lucide:refresh-cw" formaction="?/retry") Try now
+							Btn(type="submit" size="sm" variant="ghost" icon="lucide:x" formaction="?/discard") Give up
+
+<script>
+	{ data, form } := $props()
+	LABELS := { queued: 'Will retry', running: 'Running', failed: 'Failed' }
+	when := (ms) => new Date(ms).toLocaleString()
+</script>

@@ -14,6 +14,7 @@ export runMaintenance := async (c: Container) =>
 		['forms', 'forms.service']
 		['protection', 'protection.service']
 		['comments', 'comments.service']
+		['tasks', 'jobs.service']
 	]
 	for [name, token] of tasks
 		try

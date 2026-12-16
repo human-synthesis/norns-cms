@@ -6,6 +6,7 @@ import { registerFieldGroup, registerHook, registerAdminNav, registerBlock } fro
 import { registerCapabilities } from '../../auth/server/public'
 import { registerSettings } from '../../settings/server/public'
 import { seoFieldGroup, seoSettings, locationBlock } from '../shared/fields'
+import { registerJob } from '../../jobs/server/public'
 import { registerSeoApi } from './api'
 
 svc := (c: Container) => c.resolve('seo.service') as SeoService
@@ -46,5 +47,11 @@ export default (app: Container) =>
 	registerBlock app, {
 		...locationBlock
 		resolve: async (_props: any, { c }: any) => ({ location: await svc(c).location() })
+	}
+	registerJob app, {
+		type: 'google-sitemap', label: 'Sitemap to Google'
+		run: async (c) =>
+			r := await ix(c).submitSitemaps()
+			throw new Error(ix(c).problemOf(r)) if r.ok === false
 	}
 	registerSeoApi app
