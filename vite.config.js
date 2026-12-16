@@ -7,6 +7,7 @@ import { nornsConfig } from '@human-synthesis/norns/config';
 import { nornsPreprocess } from '@human-synthesis/norns/preprocess';
 import { nornsCivetPlugin, pugTailwindExtract } from '@human-synthesis/norns/vite';
 import { presetUI } from '@human-synthesis/norns-ui/auto-import';
+import { nornsIcons } from '@human-synthesis/norns-ui/vite';
 
 const ui = presetUI();
 
@@ -15,6 +16,8 @@ const ui = presetUI();
 // Civet). nornsCivetPlugin() also provides the $lib alias Kit 3 dropped.
 export default defineConfig({
 	plugins: [
+		// Builds in the icons that src names (`icon="lucide:save"`), and only those.
+		nornsIcons(),
 		nornsCivetPlugin(),
 		// Tailwind v4's content scanner doesn't understand Pug's chained-class
 		// shorthand (`.flex.items-center.p-4` reads as one dotted token and

@@ -18,7 +18,6 @@
     "db:migrate:remote": "wrangler d1 migrations apply norns-cms --remote",
     "db:seed": "bun tools/seed.js --d1",
     "db:seed:remote": "bun tools/seed.js --d1 --remote",
-    "icons": "bun node_modules/@human-synthesis/norns-ui/src/tools/icons.mjs src/lib/icons.json src",
     "d1:sync": "bun tools/d1-sync.js",
     "migrate": "norns migrate",
     "cms:seed": "bun tools/seed.js",
@@ -27,9 +26,9 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261123.1",
-    "@human-synthesis/norns": "^0.0.20",
-    "@human-synthesis/norns-core": "^0.0.12",
-    "@human-synthesis/norns-ui": "^0.0.19",
+    "@human-synthesis/norns": "^0.0.21",
+    "@human-synthesis/norns-core": "^0.0.13",
+    "@human-synthesis/norns-ui": "^0.0.20",
     "@sveltejs/adapter-cloudflare": "^9",
     "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
@@ -47,7 +46,6 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.13.0",
     "@human-synthesis/norns-tron": "^0.0.3",
-    "@iconify/svelte": "^5.2.5",
     "highlight.js": "^11.12.0",
     "marked": "^18",
     "uqr": "^0.1.3",
