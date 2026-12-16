@@ -130,7 +130,7 @@ export actions := page.actions
 				name := issue?.path?.[0]?.key
 				label := (await cms(container).form(ct.id)).fields.find((f) => f.name === name)?.label ?? name
 				return fail 400, { reason: [label, issue?.message].filter(Boolean).join(': ') or 'some fields are not valid' }
-			{ id: result.id, version: result.entry.version, draft: result.entry.has_draft }
+			{ id: result.id, version: result.entry.version, draft: result.entry.has_draft, url: cms(container).urlFor(ct, result.entry) }
 
 	submit:
 		run: async ({ container, event, user }) =>

@@ -5,8 +5,15 @@
 			Icon(name="lucide:layout-template" size="size-6")
 			p No blocks yet. Add a hero, some text or an article list below.
 	+each('list as block, i (block.id)')
-		section.block-card(class!="{collapsed[block.id] ? 'block-collapsed' : ''}")
+		section.block-card(
+			class!="{(collapsed[block.id] ? 'block-collapsed ' : '') + (over === i && dragged !== i ? 'block-over' : '')}"
+			aria-label!="{defOf(block.type)?.label ?? block.type}"
+			ondragover!="{(e) => dragOver(e, i)}"
+			ondrop!="{(e) => drop(e, i)}"
+		)
 			header.block-head
+				span.block-grip(role="presentation" draggable="true" title="Drag to move" ondragstart!="{(e) => dragStart(e, i)}" ondragend!="{dragEnd}")
+					Icon(name="lucide:grip-vertical" size="size-4")
 				button.block-toggle(type="button" onclick!="{() => toggle(block.id)}" aria-expanded!="{!collapsed[block.id]}")
 					Icon(name!="{defOf(block.type)?.icon ?? 'lucide:square'}" size="size-4")
 					span.font-semibold {defOf(block.type)?.label ?? block.type}
@@ -31,11 +38,14 @@
 								JsonField(field!="{f}" bind:value!="{block.props[f.name]}" blocks!="{blocks}")
 	.blocks-add
 		span.text-xs.font-semibold.uppercase.tracking-wide(class="text-fg-subtle") Add block
+		input.input(type="search" placeholder="Search blocks…" aria-label="Search blocks" bind:value!="{find}" onkeydown!="{pickFirst}")
 		.blocks-palette
-			+each('blocks as def (def.id)')
+			+each('matching as def (def.id)')
 				button.palette-item(type="button" onclick!="{() => add(def)}" title!="{def.description ?? ''}")
 					Icon(name!="{def.icon ?? 'lucide:square'}" size="size-4")
 					span {def.label}
+			+if('!matching.length')
+				p.text-sm(role="status" class="text-fg-muted") No block has that name.
 
 <script>
 	import JsonField from './JsonField.n'
@@ -72,6 +82,35 @@
 	move := (i, d) =>
 		[a] := list.splice(i, 1)
 		list.splice i + d, 0, a
+
+	// Dragging by the handle; the arrow buttons do the same from the keyboard.
+	dragged .= $state -1
+	over .= $state -1
+	dragStart := (e, i) =>
+		dragged = i
+		e.dataTransfer.effectAllowed = 'move'
+		e.dataTransfer.setData 'text/plain', ''
+		e.dataTransfer.setDragImage e.currentTarget.closest('.block-card'), 12, 12
+	dragOver := (e, i) =>
+		return if dragged < 0
+		e.preventDefault()
+		over = i
+	drop := (e, i) =>
+		return if dragged < 0
+		e.preventDefault()
+		move dragged, i - dragged if i !== dragged
+		dragEnd()
+	dragEnd := =>
+		dragged = -1
+		over = -1
+
+	find .= $state ''
+	matching := $derived blocks.filter((d) => (d.label + ' ' + (d.description ?? '')).toLowerCase().includes(find.trim().toLowerCase()))
+	pickFirst := (e) =>
+		return unless e.key === 'Enter'
+		e.preventDefault()
+		add matching[0] if find.trim() && matching.length
+		find = ''
 
 	toggle := (id) =>
 		collapsed[id] = !collapsed[id]

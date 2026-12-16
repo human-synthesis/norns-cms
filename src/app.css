@@ -219,7 +219,17 @@
 
 	/* --- editor --- */
 	.editor-grid { @apply grid gap-6 lg:grid-cols-[1fr_18rem] items-start; }
-	.editor-side { @apply space-y-4 lg:sticky lg:top-6; }
+	.editor-bar { @apply justify-end mb-4; background: var(--color-bg-subtle); }
+	.editor-bar .save-note { @apply m-0 mr-auto min-w-0; }
+	.admin-main:has(.editor-grid-preview) { @apply max-w-none; }
+	.editor-preview { @apply h-[70vh] overflow-hidden rounded-xl border border-border bg-bg; }
+	.editor-preview iframe { @apply size-full border-0; }
+	@media (min-width: 1024px) {
+		.editor-grid-preview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+		.editor-grid-preview .editor-preview { @apply sticky top-16; height: calc(100dvh - 5rem); }
+		.editor-grid-preview .editor-side { @apply static col-start-1; }
+	}
+	.editor-side { @apply space-y-4 lg:sticky lg:top-20; }
 	.editor-tabs { @apply flex gap-1 border-b border-border mb-5; }
 	.editor-tab { @apply relative px-3 py-2 text-sm font-medium text-fg-muted border-b-2 border-transparent -mb-px cursor-pointer; }
 	.editor-tab-active { @apply text-fg border-primary-600; }
@@ -247,7 +257,9 @@
 	.block-card { @apply rounded-xl border border-border bg-bg; }
 	.block-head { @apply flex items-center justify-between gap-2 px-3 py-2 border-b border-border; }
 	.block-collapsed .block-head { @apply border-b-0; }
-	.block-toggle { @apply flex min-w-0 items-center gap-2 text-sm cursor-pointer text-left; }
+	.block-grip { @apply shrink-0 cursor-grab text-fg-subtle; }
+	.block-over { @apply border-primary-600; }
+	.block-toggle { @apply flex flex-1 min-w-0 items-center gap-2 text-sm cursor-pointer text-left; }
 	.block-summary { @apply truncate text-fg-subtle font-normal; }
 	.block-body { @apply space-y-4 p-4; }
 	.blocks-add { @apply space-y-2 pt-1; }

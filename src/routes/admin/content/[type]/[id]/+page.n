@@ -53,7 +53,22 @@
 	+if('!data.perms.edit')
 		Banner(variant="info" icon="lucide:lock") You can read this entry but not change it{data.entry?.status === 'published' ? ' — it is published' : ''}.
 	Form(action="?/save" form!="{form}" class="editor")
-		.editor-grid(onchange!="{track}" oninput!="{track}" bind:this!="{grid}")
+		ActionBar(position="top" label="Save and publish" class="editor-bar")
+			p.text-sm.save-note(role="status" class!="{saving === 'failed' ? 'text-danger' : 'text-fg-muted'}") {saveNote}
+			+if('data.perms.edit')
+				button.btn.btn-ghost(type="button" aria-pressed!="{previewing}" onclick!="{togglePreview}")
+					Icon(name="lucide:panel-right" size="size-4")
+					span Live preview
+				Btn(type="submit" variant="secondary" icon="lucide:save") Save draft
+				+if('data.perms.publish')
+					button.btn.btn-primary(type="submit" formaction="?/publish")
+						Icon(name="lucide:globe" size="size-4")
+						span {publishLabel}
+				+elseif('!inReview')
+					button.btn.btn-primary(type="submit" formaction="?/submit")
+						Icon(name="lucide:send" size="size-4")
+						span Submit for review
+		.editor-grid(class!="{previewing ? 'editor-grid-preview' : ''}" onchange!="{track}" oninput!="{track}" bind:this!="{grid}")
 			.editor-main
 				+if('data.form.tabs.length > 1')
 					.editor-tabs(role="tablist")
@@ -74,6 +89,12 @@
 									Input(name="slug" value!="{values.slug ?? ''}" placeholder="my-page")
 							+if('t.id === "seo"')
 								SeoPanel(values!="{live}" context!="{data.seoContext}")
+			+if('previewing')
+				.editor-preview
+					+if('previewUrl')
+						iframe(title="Preview with your changes" src!="{previewUrl + '?draft=1&at=' + previewAt}")
+					+else
+						p.p-4.text-sm(class="text-fg-muted") {saving === 'failed' ? 'The preview needs a saved draft. ' + detail : 'The preview appears once there is a title.'}
 			aside.editor-side
 				Card
 					.space-y-4
@@ -83,8 +104,6 @@
 								StatusBadge(entry!="{data.entry}")
 							+else
 								Badge(size="sm") new
-						+if('saveNote')
-							p.text-xs.save-note(role="status" class!="{saving === 'failed' ? 'text-danger' : 'text-fg-subtle'}") {saveNote}
 						+if('drafted')
 							p.text-xs(class="text-fg-muted") The site still shows the published version. Your changes are kept as a draft until you publish them.
 						input(type="hidden" name="_version" value!="{version ?? ''}")
@@ -105,17 +124,6 @@
 							Field(label!="{isLive ? 'Published on' : 'Publish at'}" name="publishAt" help!="{isLive ? 'Publishing changes keeps this date. Change it to reorder, empty it for now.' : 'Empty: now. A future time schedules it.'}")
 								Input(type="datetime-local" name="publishAt" bind:value!="{publishAt}")
 							input(type="hidden" name="tzOffset" value!="{tzOffset}")
-						.flex.flex-col.gap-2
-							+if('data.perms.edit')
-								Btn(type="submit" variant="secondary" icon="lucide:save" class="w-full") Save draft
-								+if('data.perms.publish')
-									button.btn.btn-primary.w-full(type="submit" formaction="?/publish")
-										Icon(name="lucide:globe" size="size-4")
-										span {publishLabel}
-								+elseif('!inReview')
-									button.btn.btn-primary.w-full(type="submit" formaction="?/submit")
-										Icon(name="lucide:send" size="size-4")
-										span Submit for review
 				+if('data.entry')
 					Card
 						dl.meta-list
@@ -254,6 +262,20 @@
 		return if running || outrun || !dirty || form?.conflict || !data.perms.edit
 		running = send().finally => running = null
 
+	// The preview is the real page, showing the draft: while it is open,
+	// changes are saved as a draft shortly after you stop typing. The site
+	// itself does not change.
+	previewing .= $state false
+	previewUrl .= $derived data.publicUrl
+	previewAt .= $state 0
+	togglePreview := =>
+		previewing = !previewing
+		autosave() if previewing
+	quiet .= undefined
+	soon := =>
+		clearTimeout quiet
+		quiet = setTimeout(autosave, 1200) if previewing
+
 	send := async =>
 		sent := snapshot(formOf())
 		saving = 'saving'
@@ -269,7 +291,10 @@
 			drafted = !!result.data.draft
 			saving = 'saved'
 			detail = new Date().toLocaleTimeString()
+			previewUrl = String(result.data.url)
+			previewAt++
 			check()
+			soon() if dirty
 			if location.pathname.endsWith('/new')
 				replaceState location.pathname.replace(/new$/, String(result.data.id)), {}
 		catch e
@@ -303,10 +328,13 @@
 			savedAs = null
 			dirty = false
 		formEl.addEventListener 'submit', onsubmit
-		unwatch := watchForm formEl, check
+		unwatch := watchForm formEl, =>
+			check()
+			soon() if dirty
 		=>
 			clearInterval timer
 			clearTimeout start
+			clearTimeout quiet
 			unwatch()
 			window.removeEventListener 'beforeunload', warn
 			formEl.removeEventListener 'submit', onsubmit
