@@ -34,12 +34,12 @@
 		{ key: 'status', label: 'Status' }
 	]
 	preview := (d) =>
-		texts := Object.entries(d).filter(([k, v]) => typeof v === 'string' && v && !k.endsWith('__text') && !v.includes('@')).map(([_k, v]) => v)
+		texts := Object.entries(d).filter(([k, v]) => typeof v === 'string' && v && !k.endsWith('__text') && !v.includes('@')).map(([_k, v]) => String(v))
 		(texts.sort((a, b) => b.length - a.length)[0] ?? '').slice(0, 80)
 	rows := $derived data.rows.map((s) => ({ id: s.id, when: new Date(s.created_at).toLocaleString(), form: s.form_name, from: s.email || '—', preview: preview(s.data), status: (s.status === 'new' ? '● new' : s.status) + (s.notified === -1 ? ' · not emailed' : '') }))
 	open := (row) => goto('/admin/forms/submissions/' + row.id)
 	link := (changes) =>
-		u := new URL(page.url)
+		u := new URL(page.url.href)
 		for [k, v] of Object.entries(changes)
 			if v == null || v === ''
 				u.searchParams.delete k

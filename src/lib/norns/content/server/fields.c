@@ -27,7 +27,7 @@ str := (f: FieldDef) => v.pipe(
 	)
 )
 
-required := (f: FieldDef, base: any) =>
+required := (f: FieldDef, base: any): any =>
 	if f.required
 		v.pipe base, v.trim(), v.minLength(1, `${f.label} is required`)
 	else
@@ -41,10 +41,10 @@ text := (f: FieldDef) =>
 		s
 
 email := (f: FieldDef) =>
-	v.pipe required(f, str(f)), v.check((s) => s === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s), `${f.label} must be an email address`)
+	v.pipe required(f, str(f)), v.check((s: string) => s === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s), `${f.label} must be an email address`)
 
 url := (f: FieldDef) =>
-	v.pipe required(f, str(f)), v.check((s) => s === '' || s.startsWith('/') || /^https?:\/\//i.test(s), `${f.label} must start with https:// or /`)
+	v.pipe required(f, str(f)), v.check((s: string) => s === '' || s.startsWith('/') || /^https?:\/\//i.test(s), `${f.label} must start with https:// or /`)
 
 number := (f: FieldDef) =>
 	parsed := v.pipe(

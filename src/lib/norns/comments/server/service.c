@@ -25,7 +25,7 @@ export class CommentsService
 	c: Container
 	constructor(@repo: CommentsRepo, @c: Container)
 
-	async config()
+	async config(): Promise<Record<string, any>>
 		s := await settings(@c).get 'comments'
 		{
 			...s

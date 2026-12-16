@@ -67,7 +67,7 @@
 	{ data, form } := $props()
 
 	link := (change) =>
-		u := new URL(page.url)
+		u := new URL(page.url.href)
 		for [k, v] of Object.entries(change)
 			if v == null
 				u.searchParams.delete k

@@ -7,6 +7,7 @@ export const t = (key, vars) => translate(page.data?.i18n?.strings, key, vars);
 
 export const lang = () => page.data?.i18n?.locale ?? 'en';
 
+/** @param {any} d @param {Intl.DateTimeFormatOptions} [opts] */
 export const fmtDate = (d, opts = { year: 'numeric', month: 'long', day: 'numeric' }) => {
 	try {
 		return new Date(d).toLocaleDateString(lang(), opts);

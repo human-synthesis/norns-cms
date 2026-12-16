@@ -18,7 +18,7 @@ article.article-view(class!="{res.entry.rendered?.body?.toc?.length >= 3 ? 'has-
 						+else
 							| {p.name}
 			time(datetime!="{published.toISOString()}") {fmt(published)}
-			+if('updated - published > 86400000')
+			+if('updated.getTime() - published.getTime() > 86400000')
 				span {t('article.updated', { date: fmt(updated) })}
 			+if('res.entry.data.readingTime')
 				span {t('article.readingTime', { n: res.entry.data.readingTime })}

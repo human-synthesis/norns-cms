@@ -389,7 +389,7 @@ export class AuthService
 
 	// --- client accounts -----------------------------------------------------
 
-	async register(input: { email: string, name: string, password: string }, ip = '')
+	async register(input: { email: string, name: string, password: string, locale?: string }, ip = '')
 		site := await settings(@c).get 'site'
 		return { ok: false, error: 'Registration is closed' } unless site.registration === 'open'
 		return { ok: false, error: 'Too many sign-ups from your network; try again later' } unless await @rateLimit('register:ip', ip || 'unknown', 5, 60 * 60 * 1000)

@@ -28,7 +28,7 @@ export type Conflict =
 	theirs: Draft
 	mine: Draft
 
-export type SaveResult = { ok: true, id: number, entry: Entry } | { ok: false, issues: any[], conflict?: Conflict }
+export type SaveResult = { ok: true, id: number, entry: Entry } | { ok: false, issues: any[], conflict?: Conflict, existing?: number }
 
 // How long deleted entries stay in the trash.
 export TRASH_DAYS := 30

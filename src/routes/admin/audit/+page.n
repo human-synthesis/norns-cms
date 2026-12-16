@@ -50,7 +50,7 @@
 		{ value: 'maintenance', label: 'Maintenance' }
 	]
 	link := (n) =>
-		u := new URL(page.url)
+		u := new URL(page.url.href)
 		u.searchParams.set 'page', String(n)
 		u.pathname + u.search
 </script>

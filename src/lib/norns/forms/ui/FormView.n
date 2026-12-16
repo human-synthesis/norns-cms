@@ -64,7 +64,7 @@
 	enhanced .= $state(false)
 
 	pagePath := $derived.by =>
-		u := new URL(page.url)
+		u := new URL(page.url.href)
 		u.searchParams.delete 'form'
 		u.searchParams.delete 'sent'
 		u.searchParams.delete 'error'

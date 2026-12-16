@@ -12,7 +12,7 @@ export type User =
 	last_login_at: number | null
 	created_at: number
 
-export type UserRow = User & { password_hash: string }
+export type UserRow = User & { password_hash: string, locale?: string }
 
 USER_COLS := 'id, email, name, role, kind, status, slug, bio, avatar_media_id, email_verified_at, last_login_at, created_at, password_changed_at, locale'
 

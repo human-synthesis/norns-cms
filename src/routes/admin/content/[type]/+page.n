@@ -82,7 +82,7 @@
 	open := (row) => goto('/admin/content/' + data.ct.id + '/' + row.id)
 
 	tabHref := (id) =>
-		u := new URL(page.url)
+		u := new URL(page.url.href)
 		if id
 			u.searchParams.set 'status', id
 		else
@@ -91,7 +91,7 @@
 		u.pathname + u.search
 
 	pageHref := (n) =>
-		u := new URL(page.url)
+		u := new URL(page.url.href)
 		u.searchParams.set 'page', String(n)
 		u.pathname + u.search
 </script>

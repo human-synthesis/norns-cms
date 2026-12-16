@@ -110,7 +110,7 @@ Dialog(bind:open!="{dialogOpen}" title!="{t('consent.dialogTitle')}" class="cook
 				document.cookie = `${name}=; Max-Age=0; path=/${d ? '; domain=' + d : ''}`
 
 	send := async (action, values) =>
-		previous := { ...(window.__cmsConsent ?? consent.choice) }
+		previous := { ...((window as any).__cmsConsent ?? consent.choice) }
 		res := await fetch('/api/consent', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ action, ...values }) })
 		return false unless res.ok
 		body := await res.json()

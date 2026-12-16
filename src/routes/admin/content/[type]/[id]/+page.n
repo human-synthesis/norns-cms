@@ -266,7 +266,7 @@
 			// Typed meanwhile? Then it still differs from what was sent.
 			savedAs = sent
 			version = result.data.version
-			drafted = result.data.draft
+			drafted = !!result.data.draft
 			saving = 'saved'
 			detail = new Date().toLocaleTimeString()
 			check()

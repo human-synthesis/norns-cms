@@ -240,7 +240,7 @@ export class I18nService
 		return { ok: false, error: 'A language cannot fall back to itself', field: 'fallback' } if fallback === code
 		paths := {} as Record<string, string>
 		for [k, v] of Object.entries(input.paths ?? {})
-			s := slug v
+			s := slug String(v)
 			paths[k] = s if s
 		await @repo.saveLanguage {
 			code

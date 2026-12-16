@@ -56,7 +56,8 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 		timer = setTimeout(load, 250)
 
 	upload := async (e) =>
-		files := [...(e.currentTarget.files ?? [])]
+		input := e.currentTarget // null after the first await
+		files := [...(input.files ?? [])]
 		return unless files.length
 		uploading = true
 		error = ''
@@ -68,7 +69,7 @@ Dialog(bind:open!="{open}" title="Media library" class="media-dialog")
 			if !res.ok
 				error = body.message ?? body.error ?? 'Upload failed'
 		uploading = false
-		e.currentTarget.value = ''
+		input.value = ''
 		await load()
 
 	choose := (m) =>
