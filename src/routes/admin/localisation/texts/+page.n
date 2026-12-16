@@ -1,24 +1,22 @@
 .space-y-6
-	PageHead(title="Interface texts" subtitle="Everything around the content: navigation, buttons, the cookie banner, members' pages and their emails." back="/admin/localisation" backLabel="Localisations")
+	PageHead(title="Interface texts" subtitle="Everything around the content: navigation, buttons, the cookie banner, members' pages and their emails.")
 	+if('form?.ai !== undefined')
 		Banner(variant="success" icon="lucide:sparkles") Translated {form.ai} texts with AI. Review them below.
 	+elseif('form?.saved !== undefined')
 		Banner(variant="success" icon="lucide:check") Saved. Pages pick it up within a few seconds.
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	+if('data.ai && data.rows.some((r) => !r.override && !r.builtIn)')
 		form(method="POST" action="?/ai")
 			input(type="hidden" name="lang" value!="{data.lang}")
 			Btn(type="submit" variant="secondary" icon="lucide:sparkles") Fill the {data.rows.filter((r) => !r.override && !r.builtIn).length} missing texts with AI
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
-		Select(name="lang" value!="{data.lang}" class="w-56")
+	FilterForm
+		Select(name="lang" aria-label="Language" value!="{data.lang}" class="w-56")
 			+each('data.languages as l (l.code)')
 				option(value!="{l.code}") {l.native || l.name} ({l.code})
-		Input(name="q" value!="{data.q}" placeholder="Search…" class="w-56")
+		Input(type="search" name="q" aria-label="Search" value!="{data.q}" placeholder="Search…" class="w-56")
 		label.check-item
 			Checkbox(name="missing" value="1" checked!="{data.missing}")
 			span Only texts without a translation
-		Btn(type="submit" variant="secondary" icon="lucide:filter") Show
 	form(method="POST" action="?/save")
 		input(type="hidden" name="lang" value!="{data.lang}")
 		.texts-table

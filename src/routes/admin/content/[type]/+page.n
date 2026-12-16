@@ -3,22 +3,24 @@
 		+snippet('actions')
 			+if('data.canCreate')
 				Btn(href!="{'/admin/content/' + data.ct.id + '/new' + (data.lang ? '?lang=' + data.lang : '')}" variant="primary" icon="lucide:plus") New {data.ct.label}{data.lang ? ' (' + data.lang + ')' : ''}
+	FormStatus(form!="{form}")
 	nav.filter-tabs(aria-label="Status")
 		+each('data.tabs as t (t.id)')
 			a.filter-tab(href!="{tabHref(t.id)}" class!="{data.status === t.id ? 'filter-tab-active' : ''}") {t.label}
 				span.filter-count {t.count}
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
+	FilterForm
 		input(type="hidden" name="status" value!="{data.status}")
-		Input(name="q" value!="{data.q}" placeholder="Search titles and slugs…" class="w-64")
+		input(type="hidden" name="sort" value!="{data.sort}")
+		input(type="hidden" name="dir" value!="{data.dir}")
+		Input(type="search" name="q" aria-label="Search" value!="{data.q}" placeholder="Search titles and slugs…" class="w-64")
 		+if('data.languages.length > 1')
-			Select(name="lang" value!="{data.lang}" class="w-40")
+			Select(name="lang" aria-label="Language" value!="{data.lang}" class="w-40")
 				option(value="") All languages
 				+each('data.languages as l (l)')
 					option(value!="{l}") {l}
 		label.check-item
 			Checkbox(name="mine" value="1" checked!="{data.mine}")
 			span Only mine
-		Btn(type="submit" variant="secondary" icon="lucide:filter") Filter
 	+if('data.status === "trash"')
 		+if('data.done === "erased"')
 			Banner(variant="success" icon="lucide:check") Deleted for good.
@@ -36,50 +38,63 @@
 							input(type="hidden" name="id" value!="{e.id}")
 							Btn(type="submit" variant="secondary" size="sm" icon="lucide:rotate-ccw") Restore
 					+if('data.canErase')
-						form(method="POST" action="?/erase" onsubmit!="{confirmErase}")
+						form(method="POST" action="?/erase" onsubmit!="{confirmSubmit({ title: 'Delete this entry for good?', message: 'This cannot be undone.', confirm: 'Delete for good', danger: true })}")
 							input(type="hidden" name="id" value!="{e.id}")
 							Btn(type="submit" variant="danger" size="sm" icon="lucide:trash-2") Delete for good
 	+else
-		DataTable(columns!="{columns}" rows!="{rows}" onrowclick!="{open}" emptyMessage="Nothing here yet.")
-	+if('data.pages > 1')
-		.flex.items-center.justify-between.text-sm
-			span(class="text-fg-muted") Page {data.page} of {data.pages}
-			.flex.gap-2
-				+if('data.page > 1')
-					Btn(href!="{pageHref(data.page - 1)}" variant="secondary" size="sm") Previous
-				+if('data.page < data.pages')
-					Btn(href!="{pageHref(data.page + 1)}" variant="secondary" size="sm") Next
+		form.space-y-3(method="POST" action="?/bulk" onsubmit!="{confirmBulk}")
+			+if('selected.length')
+				.bulk-bar(role="group" aria-label="Selected entries")
+					span.text-sm {selected.length} selected
+					+each('selected as id (id)')
+						input(type="hidden" name="id" value!="{id}")
+					+if('data.canPublish')
+						Btn(type="submit" name="do" value="publish" variant="secondary" size="sm" icon="lucide:globe") Publish
+						Btn(type="submit" name="do" value="unpublish" variant="secondary" size="sm" icon="lucide:eye-off") Unpublish
+					Btn(type="submit" name="do" value="trash" variant="secondary" size="sm" icon="lucide:trash-2") Move to trash
+			DataTable(columns!="{columns}" rows!="{data.entries}" rowKey="id" selectable bind:selected sortKey!="{data.sort}" sortDir!="{data.dir}" onsort!="{onSort}" emptyMessage="Nothing here yet.")
+				+snippet('cell(col, row)')
+					+if('col.key === "status"')
+						.flex.flex-wrap.gap-1
+							StatusBadge(entry!="{row}")
+					+else
+						.flex.gap-1
+							+each('data.languages as l (l)')
+								Badge(size="sm" variant!="{covered(row).includes(l) ? 'success' : 'default'}" title!="{covered(row).includes(l) ? 'Translated' : 'Missing'}") {covered(row).includes(l) ? '' : 'no '}{l}
+	Pager(page!="{data.page}" pages!="{data.pages}")
 
 <script>
 	import { goto } from '$app/navigation'
 	import { page } from '$app/state'
-	import { displayStatus } from '$lib/norns/content/shared/types'
-	{ data } := $props()
+	import StatusBadge from '$lib/norns/content/ui/StatusBadge.n'
+	{ data, form } := $props()
 
+	selected .= $state []
+	// Another page or filter: nothing that is out of sight stays selected.
+	$effect =>
+		data.entries
+		selected = []
+
+	covered := (row) => data.coverage[row.translation_group] ?? []
 	columns := $derived [
-		{ key: 'title', label: 'Title' }
-		...(data.languages.length > 1 ? [{ key: 'locale', label: 'Language' }, { key: 'coverage', label: 'Translations' }] : [])
-		{ key: 'slug', label: 'URL', class: 'text-fg-muted' }
-		{ key: 'status', label: 'Status' }
-		{ key: 'updated', label: 'Updated' }
+		{ key: 'title', label: 'Title', sortable: true, href: ((row) => `/admin/content/${data.ct.id}/${row.id}`), format: (title) => title || '(untitled)' }
+		...(data.languages.length > 1 ? [{ key: 'locale', label: 'Language' }, { key: 'coverage', label: 'Translations', custom: true }] : [])
+		{ key: 'slug', label: 'URL', cellClass: 'text-fg-muted', format: (slug) => (data.ct.basePath || '') + '/' + slug }
+		{ key: 'status', label: 'Status', custom: true }
+		{ key: 'updated_at', label: 'Updated', sortable: true, format: (at, row) => new Date(row.draft_at ?? at).toLocaleString() }
 	]
 
-	rows := $derived.by =>
-		data.entries.map (e) => ({
-			id: e.id
-			title: e.title || '(untitled)'
-			locale: e.locale
-			coverage: data.languages.map((l) => ((data.coverage[e.translation_group] ?? []).includes(l) ? '● ' : '○ ') + l).join('  ')
-			slug: (data.ct.basePath || '') + '/' + e.slug
-			status: displayStatus(e).replace('_', ' ') + (e.visibility === 'members' ? ' · members' : '') + (e.has_draft ? (e.draft_status === 'in_review' ? ' · changes in review' : ' · edited') : '')
-			updated: new Date(e.draft_at ?? e.updated_at).toLocaleString()
-		})
+	onSort := (key, dir) =>
+		u := new URL(page.url.href)
+		u.searchParams.set 'sort', key
+		u.searchParams.set 'dir', dir
+		u.searchParams.delete 'page'
+		goto u, { reset: false }
 
-	confirmErase := (e) =>
-		unless confirm('Delete this entry for good? This cannot be undone.')
-			e.preventDefault()
-
-	open := (row) => goto('/admin/content/' + data.ct.id + '/' + row.id)
+	confirmBulk := confirmSubmit (e) =>
+		return null unless e.submitter?.getAttribute('value') === 'trash'
+		n := selected.length
+		{ title: `Move ${n} ${n === 1 ? 'entry' : 'entries'} to the trash?`, message: 'They leave the site now and can be restored for 30 days.', confirm: 'Move to trash', danger: true }
 
 	tabHref := (id) =>
 		u := new URL(page.url.href)
@@ -88,10 +103,5 @@
 		else
 			u.searchParams.delete 'status'
 		u.searchParams.delete 'page'
-		u.pathname + u.search
-
-	pageHref := (n) =>
-		u := new URL(page.url.href)
-		u.searchParams.set 'page', String(n)
 		u.pathname + u.search
 </script>

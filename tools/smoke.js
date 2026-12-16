@@ -6,14 +6,8 @@
 //
 // Uses its own empty database in a temporary folder: your local data under
 // .wrangler/state is not touched, and nothing is sent to Cloudflare.
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { localWorker } from './worker.js';
 
-const ROOT = join(import.meta.dir, '..');
-const START_TIMEOUT = 60_000;
 const REQUEST_TIMEOUT = 20_000;
 
 /** path → what a working CMS answers on an empty, migrated database */
@@ -25,74 +19,13 @@ const CHECKS = [
 	{ path: '/sitemap.xml', status: [200], body: /<(urlset|sitemapindex)/ }
 ];
 
-if (!existsSync(join(ROOT, '.svelte-kit', 'cloudflare', 'worker', 'index.js'))) {
-	console.error('smoke: no build found. Run `bun run build` first.');
-	process.exit(1);
-}
-
-const freePort = () =>
-	new Promise((resolve, reject) => {
-		const probe = createServer();
-		probe.once('error', reject);
-		probe.listen(0, '127.0.0.1', () => {
-			const { port } = probe.address();
-			probe.close(() => resolve(port));
-		});
-	});
-
-const state = mkdtempSync(join(tmpdir(), 'norns-cms-smoke-'));
-const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
-let log = '';
-let worker;
-
-function stop() {
-	if (worker?.pid && worker.exitCode === null) {
-		try {
-			// The whole group: wrangler starts workerd as a child process.
-			process.kill(-worker.pid, 'SIGKILL');
-		} catch {
-			/* already gone */
-		}
-	}
-	rmSync(state, { recursive: true, force: true });
-}
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => (stop(), process.exit(130)));
+const worker = localWorker();
 
 async function run() {
-	const migrated = spawnSync(
-		'bunx',
-		['wrangler', 'd1', 'migrations', 'apply', 'norns-cms', '--local', '--persist-to', state],
-		{ cwd: ROOT, env, encoding: 'utf8' }
-	);
-	if (migrated.status !== 0) {
-		log = `${migrated.stdout ?? ''}${migrated.stderr ?? ''}`;
-		return ['D1 migrations failed'];
-	}
-
-	const port = await freePort();
-	worker = spawn('bunx', ['wrangler', 'dev', '--local', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state, '--var', 'CRON_SECRET:smoke'], {
-		cwd: ROOT,
-		env,
-		detached: true,
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
-	for (const stream of [worker.stdout, worker.stderr]) stream.on('data', (chunk) => (log += chunk));
-
+	worker.migrate();
+	const url = await worker.start({ CRON_SECRET: 'smoke' });
 	const request = (path, timeout = REQUEST_TIMEOUT) =>
-		fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(timeout) });
-
-	// Any answer counts as started, a 500 included: the checks below judge it.
-	const deadline = Date.now() + START_TIMEOUT;
-	for (;;) {
-		if (worker.exitCode !== null) return [`wrangler dev stopped with code ${worker.exitCode}`];
-		try {
-			await request('/favicon.svg', 5_000);
-			break;
-		} catch {
-			if (Date.now() > deadline) return [`no answer after ${START_TIMEOUT / 1000} s`];
-			await Bun.sleep(250);
-		}
-	}
+		fetch(url + path, { redirect: 'manual', signal: AbortSignal.timeout(timeout) });
 
 	const failures = [];
 	for (const check of CHECKS) {
@@ -121,7 +54,7 @@ async function run() {
 		const body = await res.text();
 		await Bun.sleep(500);
 		if (!res.ok || !/ok/i.test(body)) cron = `${res.status} ${body.slice(0, 200)}`;
-		else if (/^.*\bcron\b.*\b[45]\d\d\b/m.test(log)) cron = 'scheduled() ran, but /api/cron refused the request';
+		else if (/^.*\bcron\b.*\b[45]\d\d\b/m.test(worker.log)) cron = 'scheduled() ran, but /api/cron refused the request';
 	} catch (err) {
 		cron = String(err);
 	}
@@ -136,12 +69,12 @@ try {
 } catch (err) {
 	failures = [String(err)];
 } finally {
-	stop();
+	worker.stop();
 }
 
 if (failures.length) {
 	console.error(`\nsmoke: ${failures.length} failure(s)\n${failures.map((f) => `  ${f}`).join('\n')}`);
-	console.error(`\nLast wrangler output:\n${log.slice(-3000)}`);
+	console.error(`\nLast wrangler output:\n${worker.log.slice(-3000)}`);
 	process.exit(1);
 }
 console.log('smoke: the built Worker starts and answers');

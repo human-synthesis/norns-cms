@@ -1,0 +1,18 @@
++if('pages > 1')
+	nav.flex.items-center.justify-between.text-sm(aria-label="Pages")
+		span(class="text-fg-muted") Page {current} of {pages}
+		.flex.gap-2
+			+if('current > 1')
+				Btn(href!="{to(current - 1)}" variant="secondary" size="sm" icon="lucide:chevron-left") Previous
+			+if('current < pages')
+				Btn(href!="{to(current + 1)}" variant="secondary" size="sm") Next
+
+<script>
+	// Pages of a list: the same address with another `page`. Auto-imported.
+	import { page } from '$app/state'
+	{ page: current, pages } := $props()
+	to := (n) =>
+		u := new URL(page.url.href)
+		u.searchParams.set 'page', String(n)
+		u.pathname + u.search
+</script>

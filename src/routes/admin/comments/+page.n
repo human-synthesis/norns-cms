@@ -1,25 +1,19 @@
 .space-y-6
 	PageHead(title="Comments" subtitle="What visitors and members write under pages and articles.")
-		+snippet('actions')
-			Btn(href="/admin/settings/comments" variant="secondary" icon="lucide:settings") Settings
 	+if('!data.enabled')
 		Banner(variant="info" icon="lucide:info") Comments are switched off for the whole site (Settings). Nothing is shown to visitors; existing comments are kept.
 	+elseif('!data.types.length')
 		Banner(variant="info" icon="lucide:info") No content type has comments on by default. Turn them on per type in Settings, or per entry in the editor (Details tab).
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	nav.filter-tabs
 		+each('data.tabs as tb (tb.id)')
 			a.filter-tab(href!="{link({ status: tb.id, page: null })}" class!="{data.status === tb.id ? 'filter-tab-active' : ''}") {tb.label}
 				span.filter-count {tb.count}
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
+	FilterForm
 		input(type="hidden" name="status" value!="{data.status}")
-		Input(name="q" value!="{data.q}" placeholder="Search text, name and email…" class="w-64")
-		Btn(type="submit" variant="secondary" icon="lucide:filter") Filter
+		Input(type="search" name="q" aria-label="Search" value!="{data.q}" placeholder="Search text, name and email…" class="w-64")
 	+if('data.comments.length === 0')
-		p.text-sm(class="text-fg-muted") Nothing here.
+		EmptyState(icon="lucide:message-square" title="Nothing here")
 	+else
 		ul.space-y-3
 			+each('data.comments as cm (cm.id)')
@@ -55,12 +49,7 @@
 								input(type="hidden" name="id" value!="{String(cm.id)}")
 								Textarea(name="body" rows="3" value!="{cm.body}")
 								Btn(type="submit" variant="ghost" size="sm" icon="lucide:pencil") Save text
-	+if('data.pages > 1')
-		.flex.gap-2
-			+if('data.page > 1')
-				Btn(href!="{link({ page: data.page - 1 })}" variant="secondary" size="sm") Newer
-			+if('data.page < data.pages')
-				Btn(href!="{link({ page: data.page + 1 })}" variant="secondary" size="sm") Older
+	Pager(page!="{data.page}" pages!="{data.pages}")
 
 <script>
 	import { page } from '$app/state'

@@ -23,7 +23,7 @@
 				form(method="POST" action="?/status")
 					input(type="hidden" name="status" value!="{st}")
 					Btn(type="submit" variant="secondary" size="sm") Mark as {st}
-			form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
+			form(method="POST" action="?/remove" onsubmit!="{confirmSubmit({ title: 'Delete this submission?', confirm: 'Delete', danger: true })}")
 				Btn(type="submit" variant="danger" size="sm" icon="lucide:trash-2") Delete
 
 <script>
@@ -32,6 +32,4 @@
 	fields := $derived data.f?.fields ?? []
 	extra := $derived Object.entries(data.s.data).filter(([k]) => !fields.some((f) => f.name === k) && !k.endsWith('__text'))
 	show := (v) => Array.isArray(v) ? v.join(', ') : (typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? '—'))
-	confirmRemove := (e) =>
-		e.preventDefault() unless confirm('Delete this submission?')
 </script>

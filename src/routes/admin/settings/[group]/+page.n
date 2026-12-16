@@ -6,8 +6,7 @@
 				a.filter-tab(href!="{'?lang=' + encodeURIComponent(l.code)}" class!="{data.lang === l.code ? 'filter-tab-active' : ''}") {l.name}{l.code === data.def ? ' (default)' : ''}
 	+if('data.translating')
 		Banner(variant="info" icon="lucide:languages") Translations of the texts in this group. Empty fields use the default language's value (shown greyed).
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") Saved. Changes reach every page within a few seconds.
+	FormStatus(form!="{form}" savedText="Saved. Changes reach every page within a few seconds.")
 	+if('form?.errors')
 		Banner(variant="danger" icon="lucide:alert-triangle") Please fix the highlighted fields.
 	Card

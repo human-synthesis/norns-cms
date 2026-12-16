@@ -6,8 +6,7 @@
 		Banner(variant="success" icon="lucide:check") Form created. Add fields, then put it on a page with the Form block.
 	+if('data.saved')
 		Banner(variant="success" icon="lucide:check") Saved.
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	form.space-y-6(method="POST" action="?/save")
 		Card
 			.settings-grid
@@ -77,13 +76,11 @@
 									Input(name!="{'tr_' + l.code + '_field_' + fld.name + '_placeholder'}" value!="{tr(l.code).fields?.[fld.name]?.placeholder ?? ''}" placeholder!="{fld.placeholder ?? ''}")
 		Btn(type="submit" variant="primary" icon="lucide:save") Save form
 	+if('data.f.kind === "custom"')
-		form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
+		form(method="POST" action="?/remove" onsubmit!="{confirmSubmit({ title: 'Delete this form?', message: 'All its submissions are deleted too.', confirm: 'Delete', danger: true })}")
 			Btn(type="submit" variant="danger" icon="lucide:trash-2") Delete form and its submissions
 
 <script>
 	import FieldsEditor from '$lib/norns/forms/ui/FieldsEditor.n'
 	{ data, form } := $props()
 	tr := (code) => data.f.translations?.[code] ?? {}
-	confirmRemove := (e) =>
-		e.preventDefault() unless confirm('Delete this form and all its submissions?')
 </script>

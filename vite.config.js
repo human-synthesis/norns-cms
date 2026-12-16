@@ -31,7 +31,7 @@ export default defineConfig({
 		// defaults apply; `exportGlobs` is not enabled, so project code
 		// (facades, schemas, services) is always imported explicitly.
 		nornsAutoImport({
-			components: ui.components
+			presets: [ui]
 		}),
 		tailwindcss(),
 		sveltekit(
@@ -40,7 +40,7 @@ export default defineConfig({
 					...nornsPreprocess(),
 					nornsAutoImport({
 						componentDirs: ['src/lib/components', 'src/routes'],
-						components: ui.components
+						presets: [ui]
 					})
 				],
 				// Cloudflare Workers + D1 (see wrangler.toml). In dev the adapter

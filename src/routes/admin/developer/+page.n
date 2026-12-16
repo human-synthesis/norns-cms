@@ -1,7 +1,6 @@
 .space-y-6
 	PageHead(title="API" subtitle="Manage everything in the CMS from other software with API keys.")
 		+snippet('actions')
-			Btn(href="/admin/developer/docs" variant="secondary" icon="lucide:book-open") Documentation
 			Btn(href="/api/v1/openapi.json" target="_blank" rel="noopener" variant="ghost" icon="lucide:file-json") OpenAPI
 	+if('form?.created')
 		Card(class="ring-2 ring-warning")
@@ -14,8 +13,7 @@
 				pre.text-xs.bg-bg-muted.rounded-lg.p-3.overflow-x-auto {'curl ' + data.origin + '/api/v1/me \\\n  -H "Authorization: Bearer ' + form.created.key + '"'}
 	+if('form?.revoked')
 		Banner(variant="success" icon="lucide:check") Key revoked. Requests with it now fail with 401.
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	+if('!data.manage')
 		Banner(variant="info" icon="lucide:info") Creating keys needs the api.manage capability. The documentation is open to all staff.
 	+else
@@ -77,7 +75,7 @@
 									td.whitespace-nowrap {k.expires_at ? new Date(k.expires_at).toLocaleDateString() : 'never'}
 									td
 										+if('keyState(k) === "active"')
-											form(method="POST" action="?/revoke" onsubmit!="{confirmRevoke}")
+											form(method="POST" action="?/revoke" onsubmit!="{confirmSubmit({ title: 'Revoke this key?', message: 'Anything that uses it stops working immediately.', confirm: 'Revoke', danger: true })}")
 												input(type="hidden" name="id" value!="{k.id}")
 												Btn(type="submit" variant="ghost" size="sm" icon="lucide:ban") Revoke
 										+else
@@ -90,6 +88,4 @@
 		return 'revoked' if k.revoked_at
 		return 'expired' if k.expires_at && k.expires_at < Date.now()
 		'active'
-	confirmRevoke := (e) =>
-		e.preventDefault() unless confirm('Revoke this key? Anything using it stops working immediately.')
 </script>

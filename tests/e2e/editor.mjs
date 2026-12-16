@@ -23,7 +23,8 @@ const errors = [];
 const outside = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('request', (r) => !r.url().startsWith(BASE) && /^http/.test(r.url()) && outside.push(r.url()));
-page.on('dialog', (d) => d.accept());
+// Questions of the admin are its own dialog: press the button that goes ahead.
+const confirm = (name) => page.locator('dialog').getByRole('button', { name, exact: true }).click();
 // Autosave runs every 30 s; the test moves the clock instead of waiting.
 await page.clock.install();
 
@@ -42,8 +43,12 @@ const autosave = async () => {
 	await page.waitForTimeout(600);
 	await settle();
 };
-const press = async (name) => {
-	await Promise.all([page.waitForURL(/saved=/), page.getByRole('button', { name, exact: true }).click()]);
+const press = async (name, sure) => {
+	const act = async () => {
+		await page.getByRole('button', { name, exact: true }).click();
+		if (sure) await confirm(sure);
+	};
+	await Promise.all([page.waitForURL(/saved=/), act()]);
 	await page.waitForLoadState('networkidle');
 	await settle();
 };
@@ -121,7 +126,7 @@ check((await preview.locator('h1').first().textContent()).trim() === 'Editor dra
 await preview.close();
 await visitor.goto(site + '?draft=1');
 check(!(await visitor.content()).includes('Editor draft'), 'a visitor cannot');
-await press('Discard changes');
+await press('Discard changes', 'Discard');
 check((await title.inputValue()) === 'Editor test 2', 'Discard changes goes back to the live version');
 await title.fill('Editor draft 2');
 await press('Save draft');
@@ -154,6 +159,7 @@ await other.close();
 const trash = async () => {
 	await open(path);
 	await page.getByRole('button', { name: 'Move to trash', exact: true }).click();
+	await confirm('Move to trash');
 	await page.waitForURL(/\/article$/);
 	await open('/admin/content/article?status=trash');
 };
@@ -163,7 +169,8 @@ await press('Restore');
 check(new URL(page.url()).pathname === path && (await title.inputValue()) === 'From this tab', 'Restore opens it again, with the newest text');
 check((await visitor.goto(site)).status() === 404, 'as a draft');
 await trash();
-await Promise.all([page.waitForURL(/done=erased/), page.getByRole('button', { name: 'Delete for good' }).first().click()]);
+await page.getByRole('button', { name: 'Delete for good' }).first().click();
+await Promise.all([page.waitForURL(/done=erased/), confirm('Delete for good')]);
 check(await page.getByText('The trash is empty').isVisible(), 'Delete for good empties it');
 
 // --- blocks ------------------------------------------------------------------------
@@ -186,7 +193,8 @@ check((await page.locator('.block-card .md-input').inputValue()) === 'In a block
 await page.getByRole('button', { name: 'Duplicate' }).click();
 await settle();
 check((await note()) === 'Unsaved changes', 'duplicating a block counts as a change');
-await Promise.all([page.waitForURL(/\/page$/), page.getByRole('button', { name: 'Move to trash', exact: true }).click()]);
+await page.getByRole('button', { name: 'Move to trash', exact: true }).click();
+await Promise.all([page.waitForURL(/\/page$/), confirm('Move to trash')]);
 
 check(outside.length === 0, `no request leaves the site${outside.length ? ': ' + outside[0] : ''}`);
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);

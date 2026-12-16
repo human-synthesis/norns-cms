@@ -1,12 +1,11 @@
 .space-y-6
 	PageHead(title="Audit log" subtitle="Sign-ins, account changes, publishing, settings and script changes. Retention is set under Settings → Security.")
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
-		Input(name="q" value!="{data.q}" placeholder="Search people, targets, actions…" class="w-72")
-		Select(name="action" value!="{data.action}" class="w-48")
+	FilterForm
+		Input(type="search" name="q" aria-label="Search" value!="{data.q}" placeholder="Search people, targets, actions…" class="w-72")
+		Select(name="action" aria-label="Action" value!="{data.action}" class="w-48")
 			option(value="") All actions
 			+each('PREFIXES as p (p.value)')
 				option(value!="{p.value}") {p.label}
-		Btn(type="submit" variant="secondary" icon="lucide:filter") Filter
 	+if('data.rows.length === 0')
 		EmptyState(icon="lucide:scroll-text" title="Nothing logged")
 	+else

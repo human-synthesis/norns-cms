@@ -22,5 +22,4 @@ export default (app: Container) =>
 	app.bind 'mail.service', (c: Container) => new MailService c.resolve('db'), senderFor(c)
 	registerSettings app, mailSettings
 	registerAdminNav app, { id: 'logs-mail', parent: 'logs', label: 'Mail log', href: '/admin/mail', order: 2, capability: 'settings.manage' }
-	registerAdminNav app, { id: 'settings-mail', parent: 'settings', label: 'Email', href: '/admin/settings/mail', order: 3 }
 	registerMailApi app

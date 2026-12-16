@@ -2,8 +2,7 @@
 	PageHead(title!="{data.role?.label ?? 'New role'}" back="/admin/roles" backLabel="Roles")
 	+if('page.url.searchParams.has("saved")')
 		Banner(variant="success" icon="lucide:check") Saved.
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	+if('data.role?.builtin')
 		Banner(variant="info" icon="lucide:lock") Built-in roles cannot be changed. Create a custom role to pick capabilities yourself.
 	Form(action="?/save" form!="{form}")

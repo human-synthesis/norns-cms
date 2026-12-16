@@ -1,7 +1,6 @@
 .space-y-6
 	PageHead(title="Form protection" subtitle="Every public form gets a hidden honeypot and a signed render time; with Cloudflare Turnstile keys, also a human check.")
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
+	FormStatus(form!="{form}")
 	+if('data.config.killed')
 		Banner(variant="warning" icon="lucide:shield-alert") Turnstile is switched off by the TURNSTILE_ENABLED=false environment variable.
 	Card

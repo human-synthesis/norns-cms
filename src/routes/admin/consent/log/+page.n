@@ -1,17 +1,16 @@
 .space-y-6
-	PageHead(title="Consent log" subtitle="Proof of consent: what each visitor chose, when, under which policy version and banner text. No IP addresses are stored." back="/admin/consent" backLabel="Consent")
+	PageHead(title="Consent log" subtitle="Proof of consent: what each visitor chose, when, under which policy version and banner text. No IP addresses are stored.")
 		+snippet('actions')
 			Btn(href="/admin/consent/export.csv" variant="secondary" icon="lucide:download") Export CSV
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
-		Input(name="id" value!="{data.id}" placeholder="Consent ID (shown to visitors in Cookie settings)" class="w-96")
-		Select(name="action" value!="{data.action}" class="w-44")
+	FilterForm
+		Input(type="search" name="id" aria-label="Search" value!="{data.id}" placeholder="Consent ID (shown to visitors in Cookie settings)" class="w-96")
+		Select(name="action" aria-label="Action" value!="{data.action}" class="w-44")
 			option(value="") All actions
 			option(value="accept_all") Accept all
 			option(value="reject_all") Reject all
 			option(value="custom") Custom
 			option(value="withdraw") Withdraw
 			option(value="acknowledge") Acknowledge
-		Btn(type="submit" variant="secondary" icon="lucide:search") Search
 	+if('data.records.length === 0')
 		EmptyState(icon="lucide:list" title="No records")
 	+else

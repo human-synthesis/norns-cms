@@ -31,8 +31,7 @@
 				a.text-xs(href="/admin/content/{data.ct.id}/{source?.id}/revisions") See its history
 				form(method="POST" action="?/current")
 					Btn(type="submit" variant="ghost" size="sm") Mark as up to date
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	+if('data.saved')
 		Banner(variant="success" icon="lucide:check") {savedMessage}
 	+if('form?.conflict')
@@ -143,13 +142,13 @@
 				form(method="POST" action="?/unpublish")
 					Btn(type="submit" variant="secondary" icon="lucide:eye-off") {data.entry.published_at > Date.now() ? 'Cancel schedule' : 'Unpublish'}
 			+if('data.perms.remove')
-				form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
+				form(method="POST" action="?/remove" onsubmit!="{confirmSubmit({ title: 'Move this entry to the trash?', message: 'It leaves the site now and can be restored for 30 days.', confirm: 'Move to trash', danger: true })}")
 					Btn(type="submit" variant="danger" icon="lucide:trash-2") Move to trash
 
 <script>
 	import { onMount } from 'svelte'
 	import { deserialize } from '$app/forms'
-	import { beforeNavigate, replaceState } from '$app/navigation'
+	import { beforeNavigate, goto, replaceState } from '$app/navigation'
 	import { snapshot, watchForm } from '$lib/norns/content/ui/form-changes'
 	import FieldEditor from '$lib/norns/content/ui/FieldEditor.n'
 	import StatusBadge from '$lib/norns/content/ui/StatusBadge.n'
@@ -221,16 +220,17 @@
 		return unless key && key !== 'publishAt'
 		live[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value
 
-	confirmRemove := (e) =>
-		unless confirm('Move this entry to the trash? It leaves the site now and can be restored for 30 days.')
-			e.preventDefault()
 
+	discarding .= false
 	confirmDiscard := (e) =>
-		if confirm('Discard the unpublished changes? The site stays as it is, and the history keeps them.')
-			savedAs = null
-			dirty = false
-		else
-			e.preventDefault()
+		return if discarding
+		formEl := e.currentTarget
+		e.preventDefault()
+		return unless await confirmDialog({ title: 'Discard the unpublished changes?', message: 'The site stays as it is, and the history keeps them.', confirm: 'Discard', danger: true })
+		savedAs = null
+		dirty = false
+		discarding = true
+		formEl.requestSubmit()
 
 	// What the form posts now, against what was last saved (see form-changes.js).
 	formOf := => grid?.closest('form')
@@ -316,5 +316,9 @@
 	beforeNavigate (nav) =>
 		check()
 		return if nav.type === 'leave' || nav.type === 'form' || !dirty
-		nav.cancel() unless confirm('You have unsaved changes. Leave anyway?')
+		nav.cancel()
+		return unless await confirmDialog({ title: 'Leave without saving?', message: 'Your latest changes are not saved.', confirm: 'Leave', danger: true })
+		savedAs = null
+		dirty = false
+		goto nav.to.url
 </script>

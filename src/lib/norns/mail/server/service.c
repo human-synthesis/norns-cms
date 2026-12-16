@@ -104,6 +104,11 @@ export class MailService
 	async log(limit = 100): Promise<any[]>
 		await @db.all 'SELECT * FROM mail_log ORDER BY id DESC LIMIT ?', [limit]
 
+	// Messages that could not be sent since `since`.
+	async failures(since: number): Promise<number>
+		row := await @db.get "SELECT COUNT(*) AS n FROM mail_log WHERE status = 'failed' AND created_at >= ?", [since]
+		Number(row?.n ?? 0)
+
 	async lastTo(email: string): Promise<any>
 		await @db.get 'SELECT * FROM mail_log WHERE recipient = ? ORDER BY id DESC LIMIT 1', [email]
 

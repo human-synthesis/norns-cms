@@ -61,7 +61,7 @@
 		list.push { id: uid(), type: def.id, props: blank(def) }
 
 	remove := (i) =>
-		if confirm('Remove this block?')
+		if await confirmDialog({ title: 'Remove this block?', confirm: 'Remove', danger: true })
 			list.splice i, 1
 
 	duplicate := (i) =>

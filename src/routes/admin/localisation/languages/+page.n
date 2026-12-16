@@ -1,7 +1,6 @@
 .space-y-6
-	PageHead(title="Languages" subtitle="Content is written per language. Localisations decide where each language is shown." back="/admin/localisation" backLabel="Localisations")
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	PageHead(title="Languages" subtitle="Content is written per language. Localisations decide where each language is shown.")
+	FormStatus(form!="{form}")
 	Card
 		form.flex.flex-wrap.items-end.gap-3(method="POST" action="?/add")
 			Field(label="Add a language" name="code")

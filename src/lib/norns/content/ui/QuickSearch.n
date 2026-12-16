@@ -1,0 +1,76 @@
+Dialog(bind:open title="Search" hideClose class="quick-search")
+	input.input(
+		type="search"
+		role="combobox"
+		autofocus
+		autocomplete="off"
+		placeholder="Entries, screens and settings…"
+		aria-label="Search entries and screens"
+		aria-expanded="true"
+		aria-controls="quick-search-list"
+		aria-activedescendant!="{results[at] ? 'quick-' + at : undefined}"
+		bind:value!="{q}"
+		onkeydown!="{onKeyDown}"
+	)
+	ul#quick-search-list.quick-list(role="listbox" aria-label="Results")
+		+each('results as r, i (r.href)')
+			li(role="option" id!="{'quick-' + i}" aria-selected!="{i === at}")
+				a(href!="{r.href}" tabindex="-1" onclick!="{() => open = false}")
+					Icon(name!="{r.icon}" size="size-4")
+					span.flex-1.truncate {r.label}
+					span.text-xs(class="text-fg-muted") {r.hint}
+	+if('!results.length')
+		p.text-sm.p-2(role="status" class="text-fg-muted") Nothing found.
+
+<script>
+	// Ctrl+K in the admin: jump to an entry or a screen.
+	import { goto } from '$app/navigation'
+	{ open = $bindable(false), nav = [] } .= $props()
+
+	q .= $state ''
+	at .= $state 0
+	entries .= $state.raw []
+
+	screens := $derived.by =>
+		out := [{ label: 'Dashboard', hint: '', href: '/admin', icon: 'lucide:layout-dashboard' }, { label: 'Your profile', hint: '', href: '/admin/profile', icon: 'lucide:circle-user' }]
+		walk := (node, hint, icon) =>
+			out.push { label: node.label, hint, href: node.href, icon } unless node.children.length && !node.hub
+			for child of node.children
+				walk child, node.label, child.icon ?? icon
+		for g of nav
+			for item of g.items
+				walk item, g.section, item.icon ?? 'lucide:circle'
+		out
+
+	term := $derived q.trim().toLowerCase()
+	results := $derived.by =>
+		found := screens.filter((s) => (s.label + ' ' + s.hint).toLowerCase().includes(term))
+		[...(term ? entries.filter((e) => (e.label + ' ' + e.hint).toLowerCase().includes(term)) : []), ...found.slice(0, term ? 8 : 20)]
+
+	$effect =>
+		return unless open && term.length > 1
+		asked := term
+		timer := setTimeout (=>
+			res := await fetch('/admin/search.json?q=' + encodeURIComponent(asked)).catch => null
+			return unless res?.ok && asked === term
+			{ data } := await res.json()
+			entries = data
+		), 150
+		=> clearTimeout(timer)
+
+	$effect =>
+		term
+		at = 0
+	$effect =>
+		q = '' unless open
+
+	onKeyDown := (e) =>
+		if e.key === 'ArrowDown' || e.key === 'ArrowUp'
+			e.preventDefault()
+			at = Math.max 0, Math.min(results.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))
+			document.getElementById('quick-' + at)?.scrollIntoView { block: 'nearest' }
+		else if e.key === 'Enter' && results[at]
+			e.preventDefault()
+			open = false
+			goto results[at].href
+</script>

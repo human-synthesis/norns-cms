@@ -11,7 +11,7 @@ export default (app: Container) =>
 	registerCapabilities app, [
 		{ id: 'i18n.manage', label: 'Manage localisations, languages and interface texts', group: 'Localisation' }
 	]
-	registerAdminNav app, { id: 'i18n', label: 'Localisation', icon: 'lucide:languages', section: 'System', order: 89, capability: 'i18n.manage' }
+	registerAdminNav app, { id: 'i18n', label: 'Localisation', icon: 'lucide:languages', parent: 'settings', description: 'Languages, the sites that use them, and interface texts.', order: 89, capability: 'i18n.manage' }
 	registerAdminNav app, { id: 'i18n-markets', parent: 'i18n', label: 'Localisations', href: '/admin/localisation', order: 1 }
 	registerAdminNav app, { id: 'i18n-languages', parent: 'i18n', label: 'Languages', href: '/admin/localisation/languages', order: 2 }
 	registerAdminNav app, { id: 'i18n-strings', parent: 'i18n', label: 'Interface texts', href: '/admin/localisation/texts', order: 3 }

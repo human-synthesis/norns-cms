@@ -60,6 +60,8 @@ export type ListOpts =
 	locale?: string            // one language
 	market?: string            // only entries available in this localisation
 	order?: string             // updated | published | title
+	dir?: string               // asc | desc, for title and updated
+	brief?: boolean            // no data, rendered HTML or draft: for lists of titles
 
 parse := (row: any): Entry | undefined =>
 	return undefined unless row
@@ -71,6 +73,8 @@ parseFull := (row: any): Entry | undefined =>
 
 // "live" = what the public may see: published and not scheduled for later.
 LIVE := "status = 'published' AND (published_at IS NULL OR published_at <= ?)"
+REVIEW := "(status = 'in_review' OR draft_status = 'in_review')"
+BRIEF := 'id, type, locale, slug, status, visibility, title, markets, translation_group, translation_of, source_updated_at, author_id, published_at, created_at, updated_at, draft IS NOT NULL AS draft, draft_status, draft_at, version, updated_by, deleted_at'
 
 // The only place SQL for entries and revisions lives. `db` is the async
 // surface from auth/server/db.js (SQLite locally, D1 on Workers).
@@ -94,7 +98,7 @@ export class EntriesRepo
 			where.push LIVE
 			params.push Date.now()
 		else if opts.status === 'in_review'
-			where.push "(status = 'in_review' OR draft_status = 'in_review')"
+			where.push REVIEW
 		else if opts.status === 'edited'
 			where.push 'draft IS NOT NULL'
 		else if opts.status && opts.status !== 'trash'
@@ -131,13 +135,14 @@ export class EntriesRepo
 
 	orderBy(opts: ListOpts)
 		return 'COALESCE(published_at, updated_at) DESC, id DESC' if opts.order === 'published'
-		return 'title COLLATE NOCASE ASC' if opts.order === 'title'
+		return `title COLLATE NOCASE ${opts.dir === 'desc' ? 'DESC' : 'ASC'}` if opts.order === 'title'
+		return 'COALESCE(draft_at, updated_at) ASC, id ASC' if opts.order === 'updated' && opts.dir === 'asc'
 		return 'deleted_at DESC, id DESC' if opts.status === 'trash'
 		'COALESCE(draft_at, updated_at) DESC, id DESC'
 
 	async list(type: string | null, opts: ListOpts = {}): Promise<Entry[]>
 		{ sql, params } := @where type, opts
-		rows := await @db.all `SELECT * FROM entries WHERE ${sql} ORDER BY ${@orderBy opts} LIMIT ? OFFSET ?`, [...params, opts.limit ?? 50, opts.offset ?? 0]
+		rows := await @db.all `SELECT ${opts.brief ? BRIEF : '*'} FROM entries WHERE ${sql} ORDER BY ${@orderBy opts} LIMIT ? OFFSET ?`, [...params, opts.limit ?? 50, opts.offset ?? 0]
 		rows.map((r: any) => parse(r) as Entry)
 
 	async count(type: string | null, opts: ListOpts = {}): Promise<number>
@@ -145,8 +150,16 @@ export class EntriesRepo
 		row := await @db.get `SELECT COUNT(*) AS n FROM entries WHERE ${sql}`, params
 		Number(row?.n ?? 0)
 
+	async countsByType(): Promise<any[]>
+		await @db.all `SELECT type, COUNT(*) AS total, SUM(${LIVE}) AS live, SUM(${REVIEW}) AS review FROM entries WHERE deleted_at IS NULL GROUP BY type`, [Date.now()]
+
+	async statusCounts(type: string): Promise<Record<string, number>>
+		now := Date.now()
+		row := await @db.get `SELECT SUM(deleted_at IS NULL) AS "all", SUM(deleted_at IS NOT NULL) AS trash, SUM(deleted_at IS NULL AND status = 'draft') AS draft, SUM(deleted_at IS NULL AND ${REVIEW}) AS in_review, SUM(deleted_at IS NULL AND status = 'published' AND published_at > ?) AS scheduled, SUM(deleted_at IS NULL AND ${LIVE}) AS published, SUM(deleted_at IS NULL AND draft IS NOT NULL) AS edited FROM entries WHERE type = ?`, [now, now, type]
+		Object.fromEntries Object.entries(row ?? {}).map(([k, v]) => [k, Number(v ?? 0)])
+
 	async recent(limit: number): Promise<Entry[]>
-		rows := await @db.all 'SELECT * FROM entries WHERE deleted_at IS NULL ORDER BY COALESCE(draft_at, updated_at) DESC LIMIT ?', [limit]
+		rows := await @db.all `SELECT ${BRIEF} FROM entries WHERE deleted_at IS NULL ORDER BY COALESCE(draft_at, updated_at) DESC LIMIT ?`, [limit]
 		rows.map((r: any) => parse(r) as Entry)
 
 	async get(type: string, id: number): Promise<Entry | undefined>

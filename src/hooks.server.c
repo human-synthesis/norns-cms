@@ -1,7 +1,7 @@
 import { dev } from '$app/env'
 import { boot } from '@human-synthesis/norns/server'
 import { tronSerializer } from '@human-synthesis/norns-tron/server'
-import { sessionHandle } from '$lib/norns/auth/server/public'
+import { sessionHandle, can, audit } from '$lib/norns/auth/server/public'
 import { securityHandle, settings } from '$lib/norns/settings/server/public'
 import { seoHandle } from '$lib/norns/seo/server/public'
 import { consentHandle } from '$lib/norns/consent/server/public'
@@ -29,6 +29,9 @@ features := import.meta.glob './lib/norns/*/server/module.c', { eager: true }
 booting := boot {
 	features,
 	serializer: tronSerializer(),
+	// `can:` and `audit:` in page and route definitions go through these.
+	can: (user, name) => can(user, name)
+	audit: (entry, { container, user }) => audit(container).log(user, entry.action, entry.target ?? '', entry.detail ?? {})
 	extraHandle: [
 		blockHandle()
 		securityHandle({ dev, mode: (event) => settings(event.locals.container).get('security').then((s) => s.csp) })

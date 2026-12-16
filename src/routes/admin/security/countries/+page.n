@@ -1,11 +1,6 @@
 .space-y-8
 	PageHead(title="Country filter" subtitle="Visitors from countries the site is not open to get an empty 403 at once: no page, no database work.")
-		+snippet('actions')
-			Btn(href="/admin/security" variant="secondary" icon="lucide:shield") Security
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	Banner(variant="info" icon="lucide:map-pin") You are connecting from {data.you.name}{data.you.country ? ' (' + data.you.country + ')' : ''}. Countries come from Cloudflare; VPNs and proxies show the country of their exit.
 
 	form.space-y-6(method="POST" action="?/save")

@@ -608,36 +608,39 @@ export class ContentService
 		pages.sort (a, b) => (Number(a.data.navOrder ?? 0) - Number(b.data.navOrder ?? 0)) || a.title.localeCompare(b.title)
 		[...pages.map((e) => ({ label: e.data.navLabel || e.title, href: `${base}/${e.slug}` })), ...types]
 
-	// Admin navigation as a tree: sections → items → children. Content
-	// types become items with "All …" / "New …" children; any feature adds
-	// items (or children, with `parent`) through registerAdminNav. Items
-	// the user lacks the capability for are dropped; a parent left with no
-	// visible children and no link of its own disappears too.
+	// The admin menu: sections → items → children, which are the tabs shown
+	// on an item's screens. Content types come first; any feature adds items
+	// (or children, with `parent`) through registerAdminNav. What the user may
+	// not use is dropped, and a parent with nothing left goes too. A `hub`
+	// (Settings) shows its children as cards on its own page instead.
 	adminNav(user: any = null)
 		items := [] as any[]
 		for ct, i of @registry.all()
 			id := `type-${ct.id}`
 			items.push { id, label: ct.labelPlural, icon: ct.icon ?? 'lucide:file-text', section: 'Content', order: 10 + i, capability: 'content.view' }
-			items.push { id: `${id}-all`, parent: id, label: `All ${ct.labelPlural.toLowerCase()}`, href: `/admin/content/${ct.id}`, order: 1 }
-			items.push { id: `${id}-review`, parent: id, label: 'Waiting for review', href: `/admin/content/${ct.id}?status=in_review`, order: 2, capability: 'content.publish' }
-			items.push { id: `${id}-new`, parent: id, label: `New ${ct.label.toLowerCase()}`, href: `/admin/content/${ct.id}/new`, order: 3, capability: 'content.create' }
+			items.push { id: `${id}-all`, parent: id, label: ct.labelPlural, href: `/admin/content/${ct.id}`, order: 1 }
 		items.push ...@registry.nav()
 		allowed := (it: any) => !user || !it.capability || can(user, it.capability)
-		byOrder := (a: any, b: any) => (a.order ?? 100) - (b.order ?? 100)
-		top := [] as any[]
-		for it of items.filter((x) => !x.parent && allowed(x)).sort(byOrder)
-			children := items.filter((x) => x.parent === it.id && allowed(x)).sort(byOrder).map((x) => ({ id: x.id, label: x.label, href: x.href, icon: x.icon }))
-			continue if !it.href && children.length === 0
-			top.push { id: it.id, label: it.label, href: it.href ?? null, icon: it.icon ?? 'lucide:circle', section: it.section ?? 'Content', children }
-		SECTIONS := ['Content', 'People', 'Marketing', 'System']
+		childrenOf := (parent: string | undefined): any[] =>
+			out := [] as any[]
+			for it of items.filter((x) => x.parent === parent).sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+				continue unless it.hub || allowed(it)
+				children := childrenOf it.id
+				continue unless children.length || (it.href && allowed(it))
+				out.push { id: it.id, label: it.label, href: it.href ?? children[0].href, icon: it.icon ?? null, description: it.description ?? '', hub: !!it.hub, section: it.section ?? 'Content', children }
+			out
+		top := childrenOf undefined
+		SECTIONS := ['Content', 'Site', 'Admin']
 		sections := [...SECTIONS, ...new Set(top.map((t) => t.section).filter((s) => !SECTIONS.includes(s)))]
 		sections.map((name) => ({ section: name, items: top.filter((t) => t.section === name) })).filter((g) => g.items.length)
 
+	// Entries per type, for the dashboard.
 	async counts()
-		out := [] as { ct: ContentType, total: number, published: number, review: number }[]
+		rows := await @repo.countsByType()
 		for ct of @registry.all()
-			total := await @repo.count ct.id
-			published := await @repo.count ct.id, { status: 'live' }
-			review := await @repo.count ct.id, { status: 'in_review' }
-			out.push { ct, total, published, review }
-		out
+			r := rows.find (x) => x.type === ct.id
+			{ ct, total: Number(r?.total ?? 0), published: Number(r?.live ?? 0), review: Number(r?.review ?? 0) }
+
+	// Entries of one type per status, for the tabs of its list.
+	statusCounts(typeId: string)
+		@repo.statusCounts typeId

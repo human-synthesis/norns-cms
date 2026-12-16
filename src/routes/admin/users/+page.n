@@ -3,33 +3,27 @@
 		+snippet('actions')
 			+if('data.canManage')
 				Btn(href="/admin/users/new?kind={data.kind}" variant="primary" icon="lucide:user-plus") {data.kind === 'client' ? 'Add member' : 'Invite staff'}
-	nav.filter-tabs
-		a.filter-tab(href="?kind=staff" class!="{data.kind === 'staff' ? 'filter-tab-active' : ''}") Staff
-			span.filter-count {data.counts.staff}
-		a.filter-tab(href="?kind=client" class!="{data.kind === 'client' ? 'filter-tab-active' : ''}") Members
-			span.filter-count {data.counts.client}
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
+	FilterForm
 		input(type="hidden" name="kind" value!="{data.kind}")
-		Input(name="q" value!="{data.q}" placeholder="Search name or email…" class="w-64")
-		Select(name="role" value!="{data.role}" class="w-44")
+		Input(type="search" name="q" aria-label="Search" value!="{data.q}" placeholder="Search name or email…" class="w-64")
+		Select(name="role" aria-label="Role" value!="{data.role}" class="w-44")
 			option(value="") All roles
 			+each('data.roles as r (r.id)')
 				option(value!="{r.id}") {r.label}
-		Select(name="status" value!="{data.status}" class="w-40")
+		Select(name="status" aria-label="Status" value!="{data.status}" class="w-40")
 			option(value="") Any status
 			option(value="active") Active
 			option(value="invited") Invited
 			option(value="suspended") Suspended
-		Btn(type="submit" variant="secondary" icon="lucide:filter") Filter
-	DataTable(columns!="{columns}" rows!="{rows}" onrowclick!="{open}" emptyMessage="No users match.")
+	DataTable(columns!="{columns}" rows!="{rows}" rowKey="id" emptyMessage="No users match.")
 
 <script>
-	import { goto } from '$app/navigation'
 	{ data } := $props()
 
 	roleLabel := (id) => data.roles.find((r) => r.id === id)?.label ?? id
+	href := (row) => '/admin/users/' + row.id
 	columns := [
-		{ key: 'name', label: 'Name' }
+		{ key: 'name', label: 'Name', href }
 		{ key: 'email', label: 'Email', class: 'text-fg-muted' }
 		{ key: 'role', label: 'Role' }
 		{ key: 'status', label: 'Status' }
@@ -43,5 +37,4 @@
 		status: u.status + (data.twoFactorIds.includes(u.id) ? ' · 2FA' : '') + (u.kind === 'client' && !u.email_verified_at ? ' · unverified' : '')
 		seen: u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'never'
 	}))
-	open := (row) => goto('/admin/users/' + row.id)
 </script>

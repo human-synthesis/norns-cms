@@ -1,11 +1,8 @@
 .space-y-8
 	PageHead(title="Blocked paths" subtitle="Paths that scanners probe for weaknesses. A request for one gets an empty 403 at once: no page, no database work, no 404 log entry.")
 		+snippet('actions')
-			Btn(href="/admin/seo#not-found" variant="secondary" icon="lucide:file-question") 404 log
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+			Btn(href="/admin/seo/redirects#not-found" variant="secondary" icon="lucide:file-question") 404 log
+	FormStatus(form!="{form}")
 
 	section.space-y-3
 		h2.text-lg.font-semibold Block a path

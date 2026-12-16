@@ -6,8 +6,7 @@
 		Banner(variant="success" icon="lucide:check") Added. Now list it in a localisation to publish content in it.
 	+if('data.saved')
 		Banner(variant="success" icon="lucide:check") Saved.
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	Card
 		form.space-y-5(method="POST" action="?/save")
 			.settings-grid

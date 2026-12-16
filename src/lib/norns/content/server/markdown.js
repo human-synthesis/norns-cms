@@ -259,7 +259,7 @@ export function renderMarkdown(md, ctx = {}) {
 				if (resolved && hljs.getLanguage(resolved)) body = hljs.highlight(text, { language: resolved, ignoreIllegals: true }).value;
 				else body = escapeHtml(text);
 				const label = name ? `<span class="code-lang">${escapeHtml(name)}</span>` : '';
-				return `<div class="code-block">${label}<pre><code class="hljs${resolved ? ` language-${escapeHtml(resolved)}` : ''}">${body}</code></pre></div>\n`;
+				return `<div class="code-block">${label}<pre tabindex="0"><code class="hljs${resolved ? ` language-${escapeHtml(resolved)}` : ''}">${body}</code></pre></div>\n`;
 			},
 			html({ text }) {
 				return sanitizeHtml(text);

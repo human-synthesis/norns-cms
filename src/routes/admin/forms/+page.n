@@ -1,9 +1,6 @@
 .space-y-6
 	PageHead(title="Forms" subtitle="Collect messages and signups. Put a form on any page with the Form block, or in the footer under Settings.")
-		+snippet('actions')
-			Btn(href="/admin/forms/submissions" variant="secondary" icon="lucide:inbox") Submissions
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	.grid.gap-4(class="md:grid-cols-2")
 		+each('data.forms as f (f.id)')
 			Card

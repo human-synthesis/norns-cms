@@ -1,10 +1,9 @@
 import { page } from '@human-synthesis/norns/server'
-import { redirect } from '@sveltejs/kit'
 import { settings } from '$lib/norns/settings/server/public'
-import { requireCap } from '$lib/norns/auth/server/public'
+import { can } from '$lib/norns/auth/server/public'
 
+// The other cards come from the menu (data.nav), filtered by capability.
 export load := page.load
-	handler: async ({ container, user }) =>
-		requireCap user, 'settings.manage'
-		groups := settings(container).groups().map((g) => ({ id: g.id, label: g.label, icon: g.icon, description: g.description }))
-		{ groups }
+	handler: ({ container, user }) =>
+		groups := if can(user, 'settings.manage') then settings(container).groups() else []
+		{ groups: groups.map((g) => ({ id: g.id, label: g.label, href: `/admin/settings/${g.id}`, icon: g.icon, description: g.description ?? '' })) }

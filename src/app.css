@@ -8,6 +8,9 @@
 
 @import '@human-synthesis/norns-ui/styles';
 
+/* `dark:` follows the theme switch, not the system setting. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /*
  * App-wide styles. Everything references the norns-ui role tokens
  * (bg-bg, text-fg, border-border, …) so dark mode follows automatically.
@@ -48,7 +51,7 @@
 
 	.nav-link {
 		@apply inline-flex items-center px-3 py-1.5 rounded-full no-underline text-sm font-medium text-fg-muted;
-		@apply transition-colors duration-200 hover:text-fg hover:bg-bg-muted;
+		@apply hover:text-fg hover:bg-bg-muted;
 	}
 
 	/* --- public site --- */
@@ -67,7 +70,7 @@
 	}
 
 	.admin-sidebar {
-		@apply w-64 shrink-0 flex flex-col gap-5 p-4 border-r border-border bg-bg sticky top-0 h-screen overflow-y-auto;
+		@apply w-64 shrink-0 flex flex-col gap-4 p-4 border-r border-border bg-bg sticky top-0 h-dvh;
 	}
 
 	.admin-brand {
@@ -76,11 +79,11 @@
 
 	.admin-nav-link {
 		@apply flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium no-underline text-fg-muted;
-		@apply transition-colors hover:bg-bg-muted hover:text-fg;
+		@apply hover:bg-bg-muted hover:text-fg;
 	}
 
 	.admin-nav-active {
-		@apply bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-200;
+		@apply bg-bg-muted font-semibold text-fg;
 	}
 
 	.admin-main {
@@ -136,30 +139,34 @@
 	}
 
 	/* --- shared admin pieces --- */
-	.admin-nav { @apply flex flex-col gap-4; }
+	.admin-nav { @apply flex flex-1 min-h-0 flex-col gap-4 overflow-y-auto; }
+	.admin-user { @apply flex flex-col gap-1 border-t border-border pt-3; }
+	.admin-search { @apply flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-fg-muted; }
+	.admin-search kbd { @apply text-xs text-fg-muted; }
+	.bulk-bar { @apply flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-bg-elevated px-3 py-2; }
+	.todo-list { @apply m-0 flex list-none flex-col divide-y divide-border rounded-xl border border-border bg-bg p-0; }
+	.todo-list a { @apply flex items-center gap-3 px-4 py-3 text-sm font-medium text-fg no-underline; }
+	.todo-list a:hover { @apply underline; }
+	.quick-list { @apply m-0 mt-3 flex max-h-80 list-none flex-col overflow-y-auto p-0; }
+	.quick-list a { @apply flex items-center gap-3 rounded-md px-3 py-2 text-sm text-fg no-underline; }
+	.quick-list [aria-selected='true'] a { @apply bg-bg-muted; }
 	.admin-nav-section { @apply flex flex-col gap-0.5; }
 	.admin-nav-heading { @apply px-3 pb-1 text-[0.68rem] font-semibold uppercase tracking-wider text-fg-subtle; }
-	.admin-nav-parent { @apply w-full cursor-pointer; }
-	.admin-nav-parent-active { @apply text-fg; }
-	.admin-nav-chevron { @apply transition-transform duration-150 text-fg-subtle; }
-	.admin-nav-group-open .admin-nav-chevron { transform: rotate(90deg); }
-	.admin-subnav { @apply list-none m-0 mt-0.5 mb-1 ml-[1.15rem] pl-3 border-l border-border flex flex-col gap-0.5; }
-	.admin-subnav-link { @apply block rounded-md px-2.5 py-1.5 text-sm no-underline text-fg-muted transition-colors hover:bg-bg-muted hover:text-fg; }
 	.admin-topbar { @apply hidden; }
-	.admin-close { @apply hidden; }
+	.icon-btn.admin-close { @apply hidden; }
 	.admin-scrim { @apply hidden; }
 	@media (max-width: 1023px) {
 		.admin { @apply flex-col; }
 		.admin-topbar { @apply flex items-center gap-3 sticky top-0 z-30 border-b border-border bg-bg px-4 py-3; }
-		.admin-sidebar { @apply fixed inset-y-0 left-0 z-50 shadow-2xl -translate-x-full transition-transform duration-200; }
-		.admin-sidebar-open { @apply translate-x-0; }
-		.admin-close { @apply inline-flex; }
+		.admin-sidebar { @apply fixed inset-y-0 left-0 z-50 invisible -translate-x-full; }
+		.admin-sidebar-open { @apply visible translate-x-0; }
+		.icon-btn.admin-close { @apply inline-flex; }
 		.admin-scrim { @apply fixed inset-0 z-40 block border-0; background: rgb(0 0 0 / 0.35); }
 		.admin-main { @apply p-4 sm:p-6; }
 	}
 	.page-head { @apply flex flex-wrap items-start justify-between gap-4; }
 	.stat-grid { @apply grid gap-4 sm:grid-cols-2 lg:grid-cols-3; }
-	.stat { @apply block rounded-xl border border-border bg-bg p-4 no-underline text-fg transition-colors; }
+	.stat { @apply block rounded-xl border border-border bg-bg p-4 no-underline text-fg; }
 	a.stat:hover { @apply border-border-strong bg-bg-subtle; }
 	.stat-label { @apply text-sm text-fg-muted; }
 	.stat-value { @apply text-3xl font-bold tracking-tight; }
@@ -388,12 +395,12 @@
 	.embed { @apply relative overflow-hidden rounded-xl bg-bg-muted; aspect-ratio: 16 / 9; }
 	.embed iframe { @apply absolute inset-0 size-full border-0; }
 	.embed-placeholder { @apply absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-fg-muted; }
-	.hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: oklch(0.55 0.18 300); }
-	.hljs-string, .hljs-attr, .hljs-template-tag { color: oklch(0.55 0.14 150); }
-	.hljs-number, .hljs-literal { color: oklch(0.6 0.15 50); }
+	.hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: light-dark(oklch(0.47 0.14 300), oklch(0.78 0.12 300)); }
+	.hljs-string, .hljs-attr, .hljs-template-tag { color: light-dark(oklch(0.47 0.14 150), oklch(0.78 0.12 150)); }
+	.hljs-number, .hljs-literal { color: light-dark(oklch(0.47 0.14 50), oklch(0.78 0.12 50)); }
 	.hljs-comment, .hljs-quote { @apply text-fg-subtle italic; }
-	.hljs-title, .hljs-section, .hljs-name { color: oklch(0.55 0.15 250); }
-	.hljs-meta, .hljs-type { color: oklch(0.6 0.12 20); }
+	.hljs-title, .hljs-section, .hljs-name { color: light-dark(oklch(0.47 0.14 250), oklch(0.78 0.12 250)); }
+	.hljs-meta, .hljs-type { color: light-dark(oklch(0.47 0.12 20), oklch(0.78 0.12 20)); }
 
 
 	/* --- API docs --- */

@@ -1,13 +1,8 @@
 .space-y-8
 	PageHead(title="Cloudflare firewall" subtitle="Have Cloudflare refuse blocked paths and filtered countries at its edge, before requests reach the site.")
-		+snippet('actions')
-			Btn(href="/admin/security" variant="secondary" icon="lucide:shield") Security
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
+	FormStatus(form!="{form}")
 	+if('form?.warning')
 		Banner(variant="warning" icon="lucide:alert-triangle") {form.warning}
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
 	+if('s.lastError && !form')
 		Banner(variant="warning" icon="lucide:alert-triangle") Last sync failed: {s.lastError}
 

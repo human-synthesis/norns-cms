@@ -67,6 +67,7 @@ export cms := (c: Container) => {
 	nav: () => svc(c).nav()
 	adminNav: (user?: any) => svc(c).adminNav(user)
 	counts: () => svc(c).counts()
+	statusCounts: (typeId: string) => svc(c).statusCounts(typeId)
 	blocks: () => (c.resolve('content.registry') as any).blocks()
 	blockLookup: (id: string) => (c.resolve('content.registry') as any).block(id)
 }

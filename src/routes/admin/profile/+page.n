@@ -1,7 +1,6 @@
 .space-y-6
 	PageHead(title="Your profile" subtitle!="{data.u.email}")
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
+	FormStatus(form!="{form}")
 	.grid.gap-6(class="lg:grid-cols-2")
 		Card
 			h2.font-semibold.mb-4 Details

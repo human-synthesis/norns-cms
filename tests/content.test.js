@@ -27,21 +27,27 @@ describe('content types', () => {
 
 	test('admin nav is a tree filtered by capability', async () => {
 		const c = await bootApp();
-		const hrefs = (nav) => nav.flatMap((g) => g.items.flatMap((i) => [i.href, ...i.children.map((ch) => ch.href)])).filter(Boolean);
+		const hrefs = (nav) => nav.flatMap((g) => g.items.flatMap((i) => [i.href, ...i.children.flatMap((ch) => [ch.href, ...ch.children.map((x) => x.href)])])).filter(Boolean);
 		const full = cms(c).adminNav({ status: 'active', capabilities: ['*'] });
-		expect(full.map((g) => g.section)).toEqual(['Content', 'People', 'Marketing', 'System']);
+		expect(full.map((g) => [g.section, g.items.map((i) => i.label)])).toEqual([
+			['Content', ['Pages', 'Articles', 'Media', 'Comments', 'Forms']],
+			['Site', ['SEO', 'Cookie consent']],
+			['Admin', ['Users', 'Settings']]
+		]);
 		const articles = full[0].items.find((i) => i.id === 'type-article');
-		expect(articles.children.map((ch) => ch.label)).toEqual(['All articles', 'Waiting for review', 'New article', 'Categories', 'Tags']);
+		expect(articles.children.map((ch) => ch.label)).toEqual(['Articles', 'Categories', 'Tags']);
 		expect(hrefs(full)).toContain('/admin/users?kind=client');
 		expect(hrefs(full)).toContain('/admin/consent/scripts');
 		const author = cms(c).adminNav({ status: 'active', capabilities: ['admin.access', 'content.view', 'content.create', 'media.view'] });
-		expect(hrefs(author)).toContain('/admin/content/article/new');
+		expect(hrefs(author)).toContain('/admin/content/article');
 		expect(hrefs(author)).toContain('/admin/media');
 		expect(hrefs(author)).not.toContain('/admin/users?kind=staff');
 		expect(hrefs(author)).not.toContain('/admin/taxonomy/tag');
-		// A parent whose children are all hidden disappears (Logs needs audit.view or settings.manage).
-		expect(author.flatMap((g) => g.items.map((i) => i.id))).not.toContain('logs');
-		expect(author.flatMap((g) => g.items.map((i) => i.id))).not.toContain('settings');
+		// Settings shows what is left for this user: their API keys. Logs and
+		// the rest go, and so does a parent whose children are all hidden.
+		const items = author.flatMap((g) => g.items);
+		expect(items.find((i) => i.id === 'settings').children.map((ch) => ch.id)).toEqual(['api']);
+		expect(items.map((i) => i.id)).not.toContain('users');
 	});
 });
 

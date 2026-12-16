@@ -1,5 +1,5 @@
 .space-y-8
-	PageHead(title="API documentation" subtitle!="{'Base URL ' + data.origin + '/api/v1 · ' + total + ' endpoints'}" back="/admin/developer" backLabel="API")
+	PageHead(title="API documentation" subtitle!="{'Base URL ' + data.origin + '/api/v1 · ' + total + ' endpoints'}")
 		+snippet('actions')
 			Btn(href="/api/v1/openapi.json" target="_blank" rel="noopener" variant="secondary" icon="lucide:file-json") OpenAPI JSON
 	.grid.gap-8(class="lg:grid-cols-[13rem_1fr]")

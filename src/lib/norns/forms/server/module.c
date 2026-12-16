@@ -19,7 +19,7 @@ export default (app: Container) =>
 	]
 	registerSettings app, formsSettings
 	registerOptions app, 'forms', (c: Container) => svc(c).options()
-	registerAdminNav app, { id: 'forms', label: 'Forms', icon: 'lucide:inbox', section: 'Marketing', order: 65, capability: 'forms.view' }
+	registerAdminNav app, { id: 'forms', label: 'Forms', icon: 'lucide:inbox', section: 'Content', order: 45, capability: 'forms.view' }
 	registerAdminNav app, { id: 'forms-inbox', parent: 'forms', label: 'Submissions', href: '/admin/forms/submissions', order: 1 }
 	registerAdminNav app, { id: 'forms-all', parent: 'forms', label: 'All forms', href: '/admin/forms', order: 2 }
 	registerAdminNav app, { id: 'forms-settings', parent: 'forms', label: 'Settings', href: '/admin/settings/forms', order: 3, capability: 'forms.manage' }

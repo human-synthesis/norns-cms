@@ -1,7 +1,6 @@
 .space-y-6
 	PageHead(title!="{'History: ' + (data.entry.title || '(untitled)')}" back="/admin/content/{data.ct.id}/{data.entry.id}" backLabel="Back to the editor")
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	+if('data.edited')
 		Banner(variant="info" icon="lucide:info") This entry has unpublished changes. "Current" is that draft, not what the site shows.
 	.grid.gap-6(class="lg:grid-cols-[18rem_1fr]")

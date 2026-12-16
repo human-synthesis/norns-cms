@@ -1,69 +1,62 @@
 import { page } from '@human-synthesis/norns/server'
 import { fail } from '@sveltejs/kit'
+import * as v from 'valibot'
 import { comments } from '$lib/norns/comments/server/public'
-import { requireCap, audit } from '$lib/norns/auth/server/public'
 
-TABS := [
-	{ id: 'pending', label: 'Waiting' }
-	{ id: 'approved', label: 'Approved' }
-	{ id: 'spam', label: 'Spam' }
-	{ id: 'trash', label: 'Trash' }
-]
+TABS := { pending: 'Waiting', approved: 'Approved', spam: 'Spam', trash: 'Trash' }
+can := 'comments.moderate'
 
-export load := page.load
-	handler: async ({ container, url, user }) =>
-		requireCap user, 'comments.moderate'
-		status := url.searchParams.get('status') || 'pending'
-		q := url.searchParams.get('q') ?? ''
-		pageNo := Math.max 1, Number(url.searchParams.get('page')) || 1
+query := v.object {
+	status: v.fallback v.picklist(Object.keys(TABS)), 'pending'
+	q: v.optional v.string(), ''
+	page: v.fallback v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(1)), 1
+}
+id := v.pipe v.string(), v.toNumber(), v.integer()
+byId := v.object { id }
+withText := v.object { id, body: v.pipe(v.string(), v.trim(), v.minLength(1, 'The text cannot be empty.')) }
+
+export load := page.load {
+	can, query
+	handler: async ({ container, query: { status, q, page: pageNo } }) =>
 		r := await comments(container).list { status, q, page: pageNo, perPage: 30 }
-		config := await comments(container).config()
+		{ enabled, types } := await comments(container).config()
 		{
-			...r
-			status, q
-			pages: Math.max(1, Math.ceil(r.total / r.perPage))
-			tabs: TABS.map((t) => ({ ...t, count: r.counts[t.id] ?? 0 }))
-			enabled: config.enabled
-			types: config.types
+			...r, status, q, enabled, types
+			pages: Math.max 1, Math.ceil(r.total / r.perPage)
+			tabs: Object.entries(TABS).map ([id, label]) => ({ id, label, count: r.counts[id] ?? 0 })
 		}
+}
 
-idOf := async (event: any) =>
-	fd := await event.request.formData()
-	{ id: Number(fd.get('id')), fd }
+logged := (action: string, detail: any = {}) => ({ input }: any) => ({ action, target: `comment#${input.id}`, detail })
 
-moderate := (status: string, message: string) =>
-	run: async ({ container, event, user }) =>
-		requireCap user, 'comments.moderate'
-		{ id } := await idOf event
-		return fail(404, { error: 'Comment not found' }) unless await comments(container).setStatus(id, status, user)
-		await audit(container).log user, 'comments.moderate', `comment#${id}`, { status }
-		{ saved: message }
+moderate := (status: string, saved: string) => ({
+	input: byId
+	audit: logged 'comments.moderate', { status }
+	run: async ({ container, input, user }: any) =>
+		if await comments(container).setStatus(input.id, status, user) then { saved } else fail(404, { error: 'Comment not found' })
+})
 
-export actions := page.actions
+export actions := page.actions {
 	approve: moderate 'approved', 'Comment approved.'
 	unapprove: moderate 'pending', 'Comment moved back to Waiting.'
 	spam: moderate 'spam', 'Marked as spam.'
 	trash: moderate 'trash', 'Moved to Trash.'
 	restore: moderate 'pending', 'Restored to Waiting.'
 	remove:
-		run: async ({ container, event, user }) =>
-			requireCap user, 'comments.moderate'
-			{ id } := await idOf event
-			await comments(container).remove id
-			await audit(container).log user, 'comments.delete', `comment#${id}`, {}
+		input: byId
+		audit: logged 'comments.delete'
+		run: async ({ container, input }) =>
+			await comments(container).remove input.id
 			{ saved: 'Comment deleted.' }
 	edit:
-		run: async ({ container, event, user }) =>
-			requireCap user, 'comments.moderate'
-			{ id, fd } := await idOf event
-			return fail(400, { error: 'The text cannot be empty.' }) unless await comments(container).edit(id, String(fd.get('body') ?? ''))
-			await audit(container).log user, 'comments.moderate', `comment#${id}`, { edited: true }
-			{ saved: 'Comment updated.' }
+		input: withText
+		audit: logged 'comments.moderate', { edited: true }
+		run: async ({ container, input }) =>
+			if await comments(container).edit(input.id, input.body) then { saved: 'Comment updated.' } else fail(404, { error: 'Comment not found' })
 	reply:
-		run: async ({ container, event, user }) =>
-			requireCap user, 'comments.moderate'
-			{ id, fd } := await idOf event
-			r := await comments(container).reply id, String(fd.get('body') ?? ''), user
-			return fail((r.status ?? 400), { error: r.error }) unless r.ok
-			await audit(container).log user, 'comments.reply', `comment#${id}`, {}
-			{ saved: 'Your answer is published.' }
+		input: withText
+		audit: logged 'comments.reply'
+		run: async ({ container, input, user }) =>
+			r := await comments(container).reply input.id, input.body, user
+			if r.ok then { saved: 'Your answer is published.' } else fail(r.status ?? 400, { error: r.error })
+}, { can }

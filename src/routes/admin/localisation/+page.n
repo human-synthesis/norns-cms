@@ -1,7 +1,6 @@
 .space-y-6
 	PageHead(title="Localisations" subtitle="Each localisation is a site for a market, with one or more languages, on a sub-folder, a sub-domain or its own domain.")
 		+snippet('actions')
-			Btn(href="/admin/localisation/languages" variant="secondary" icon="lucide:languages") Languages
 			Btn(href="/admin/localisation/new" variant="primary" icon="lucide:plus") New localisation
 	+each('data.markets as m (m.id)')
 		Card(href="/admin/localisation/{m.id}")

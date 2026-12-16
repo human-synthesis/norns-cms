@@ -11,7 +11,7 @@ export default (app: Container) =>
 	registerCapabilities app, [
 		{ id: 'api.manage', label: 'Create and revoke API keys', group: 'API' }
 	]
-	registerAdminNav app, { id: 'api', label: 'API', icon: 'lucide:braces', section: 'System', order: 93, capability: 'admin.access' }
+	registerAdminNav app, { id: 'api', label: 'API', icon: 'lucide:braces', parent: 'settings', description: 'Keys and documentation for other software.', order: 93, capability: 'admin.access' }
 	registerAdminNav app, { id: 'api-keys', parent: 'api', label: 'API keys', href: '/admin/developer', order: 1 }
 	registerAdminNav app, { id: 'api-docs', parent: 'api', label: 'Documentation', href: '/admin/developer/docs', order: 2 }
 

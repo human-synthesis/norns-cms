@@ -2,8 +2,7 @@
 	PageHead(title!="{data.script?.name ?? 'Add a script'}" back="/admin/consent/scripts" backLabel="Scripts")
 	+if('page.url.searchParams.has("saved")')
 		Banner(variant="success" icon="lucide:check") Saved. Live on the site within a few seconds for visitors who allow “{data.script?.category}”.
-	+if('form?.errors')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.errors[0].message}
+	FormStatus(form!="{form}")
 	Card
 		Form(action="?/save" form!="{form}")
 			.space-y-4
@@ -41,7 +40,7 @@
 						span.text-sm(class="text-fg-muted") Off keeps the settings without loading anything
 				Btn(type="submit" variant="primary" icon="lucide:save") Save
 	+if('data.script')
-		form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
+		form(method="POST" action="?/remove" onsubmit!="{confirmSubmit({ title: 'Remove this script?', message: 'It stops loading on the site.', confirm: 'Remove', danger: true })}")
 			Btn(type="submit" variant="danger" icon="lucide:trash-2") Remove script
 
 <script>
@@ -50,6 +49,4 @@
 	v := $derived form?.values ?? data.script ?? {}
 	provider .= $state(form?.values?.provider ?? data.script?.provider ?? 'ga4')
 	current := $derived data.providers.find((p) => p.id === provider)
-	confirmRemove := (e) =>
-		e.preventDefault() unless confirm('Remove this script from the site?')
 </script>

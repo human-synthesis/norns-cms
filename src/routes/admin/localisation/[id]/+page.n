@@ -2,10 +2,7 @@
 	PageHead(title!="{data.m?.name ?? 'New localisation'}" back="/admin/localisation" backLabel="Localisations")
 	+if('data.saved')
 		Banner(variant="success" icon="lucide:check") Saved. The site follows within a few seconds.
-	+if('form?.errors')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.errors[0].message}
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	Form(action="?/save" form!="{form}")
 		.space-y-6
 			Card
@@ -65,7 +62,7 @@
 				Banner(variant="info" icon="lucide:globe") A {hosting === 'subdomain' ? 'sub-domain' : 'domain'} must point at this site: add it as a custom domain of the Worker (Cloudflare dashboard → Workers → norns-cms → Domains), or run `bun run domains -- --apply` with a Cloudflare token. Sign-ins and cookie consent are per host.
 			Btn(type="submit" variant="primary" icon="lucide:save") Save
 	+if('data.m && !data.m.isPrimary')
-		form(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
+		form(method="POST" action="?/remove" onsubmit!="{confirmSubmit({ title: 'Delete this localisation?', message: 'Its URLs stop working; the content stays.', confirm: 'Delete', danger: true })}")
 			Btn(type="submit" variant="danger" icon="lucide:trash-2") Delete localisation
 
 <script>
@@ -82,6 +79,4 @@
 		return (Array.isArray(raw) ? raw : (raw ? [raw] : [])) if form?.values
 		(data.m?.languages ?? []).map((l) => l.code)
 	segment := (code) => form?.values?.['seg_' + code] ?? data.m?.languages?.find((l) => l.code === code)?.segment ?? code.toLowerCase()
-	confirmRemove := (e) =>
-		e.preventDefault() unless confirm('Delete this localisation? Its URLs stop working; the content stays.')
 </script>

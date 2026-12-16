@@ -2,8 +2,7 @@
 	PageHead(title!="{data.m.filename}" back="/admin/media" backLabel="Media")
 	+if('form?.saved')
 		Banner(variant="success" icon="lucide:check") Saved{form.rerendered ? ` — ${form.rerendered} entr${form.rerendered === 1 ? 'y' : 'ies'} refreshed` : ''}.
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	.grid.gap-6(class="lg:grid-cols-[1fr_22rem]")
 		Card
 			+if('data.m.mime.startsWith("image/")')
@@ -51,7 +50,7 @@
 
 <script>
 	{ data, form } := $props()
-	confirmRemove := (e) =>
-		msg := data.usage.length ? `This file is used in ${data.usage.length} entr${data.usage.length === 1 ? 'y' : 'ies'}; they will show a broken image. Delete anyway?` : 'Delete this file?'
-		e.preventDefault() unless confirm(msg)
+	confirmRemove := confirmSubmit =>
+		n := data.usage.length
+		{ title: 'Delete this file?', message: n ? `It is used in ${n} entr${n === 1 ? 'y' : 'ies'}, which will show a broken image.` : undefined, confirm: 'Delete', danger: true }
 </script>

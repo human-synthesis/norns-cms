@@ -6,10 +6,7 @@
 				Badge(variant="info") 2FA
 	+if('data.created')
 		Banner(variant="success" icon="lucide:check") User created.
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
-	+if('form?.error')
-		Banner(variant="danger" icon="lucide:alert-triangle") {form.error}
+	FormStatus(form!="{form}")
 	.grid.gap-6(class="lg:grid-cols-[1fr_22rem]")
 		Card
 			Form(action="?/save" form!="{form}")
@@ -89,7 +86,7 @@
 						span(class="text-fg-muted")  {a.target} · {new Date(a.created_at).toLocaleString()}
 	+if('data.canManage && !data.isSelf')
 		Card
-			form.flex.flex-wrap.items-end.gap-3(method="POST" action="?/remove" onsubmit!="{confirmRemove}")
+			form.flex.flex-wrap.items-end.gap-3(method="POST" action="?/remove" onsubmit!="{confirmSubmit({ title: 'Delete ' + data.u.email + '?', message: 'This cannot be undone.', confirm: 'Delete', danger: true })}")
 				+if('data.u.kind === "staff" && data.entries > 0')
 					Field(label!="{'Give their ' + data.entries + ' entries to'}" name="reassign")
 						Select(name="reassign")
@@ -102,6 +99,4 @@
 	import MediaPicker from '$lib/norns/media/ui/MediaPicker.n'
 	{ data, form } := $props()
 	v := $derived form?.values ?? data.u
-	confirmRemove := (e) =>
-		e.preventDefault() unless confirm(`Delete ${data.u.email}? This cannot be undone.`)
 </script>

@@ -17,19 +17,18 @@
 		EmptyState(icon="lucide:tags" title!="{'No ' + data.tax.labelPlural.toLowerCase() + ' yet'}")
 			| {data.tax.id === 'tag' ? 'Tags are also created when you type them on an article.' : 'Create one above, then pick it on an article.'}
 	+else
-		DataTable(columns!="{columns}" rows!="{rows}" onrowclick!="{open}")
+		DataTable(columns!="{columns}" rows!="{rows}" rowKey="id")
 
 <script>
-	import { goto } from '$app/navigation'
 	{ data, form } := $props()
 
 	byId := $derived new Map(data.terms.map((t) => [t.id, t]))
+	href := (row) => `/admin/taxonomy/${data.tax.id}/${row.id}`
 	columns := [
-		{ key: 'name', label: 'Name' }
+		{ key: 'name', label: 'Name', href }
 		{ key: 'slug', label: 'URL', class: 'text-fg-muted' }
 		{ key: 'parent', label: 'Parent' }
 		{ key: 'count', label: 'Published articles' }
 	]
 	rows := $derived data.terms.map((t) => ({ id: t.id, name: t.name, slug: '/articles/' + data.tax.id + '/' + t.slug, parent: byId.get(t.parent_id)?.name ?? '', count: t.count }))
-	open := (row) => goto(`/admin/taxonomy/${data.tax.id}/${row.id}`)
 </script>

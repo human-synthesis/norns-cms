@@ -1,0 +1,14 @@
+form.flex.flex-wrap.items-end.gap-2(method="GET" data-sveltekit-reset="false" data-sveltekit-replacestate oninput!="{later}" onsubmit!="{() => clearTimeout(timer)}")
+	| {@render children?.()}
+	button.sr-only(type="submit" tabindex="-1") Filter
+
+<script>
+	// Filters of a list. They apply while you type; Enter works without
+	// JavaScript too. Auto-imported (src/lib/components).
+	{ children } := $props()
+	timer .= undefined
+	later := (e) =>
+		form := e.currentTarget
+		clearTimeout timer
+		timer = setTimeout (=> form.requestSubmit()), e.target.type === 'search' || e.target.type === 'text' ? 250 : 0
+</script>

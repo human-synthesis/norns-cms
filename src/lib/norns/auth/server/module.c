@@ -33,13 +33,11 @@ export default (app: Container) =>
 		{ id: 'maintenance.run', label: 'Run maintenance tasks', group: 'Admin' }
 		{ id: 'account.access', label: 'Use the member account area', group: 'Members' }
 	]
-	registerAdminNav app, { id: 'users', label: 'Users', icon: 'lucide:users', section: 'People', order: 50, capability: 'users.view' }
-	registerAdminNav app, { id: 'users-staff', parent: 'users', label: 'Staff', href: '/admin/users?kind=staff', order: 1 }
-	registerAdminNav app, { id: 'users-members', parent: 'users', label: 'Members', href: '/admin/users?kind=client', order: 2 }
-	registerAdminNav app, { id: 'users-invite', parent: 'users', label: 'Invite someone', href: '/admin/users/new', order: 3, capability: 'users.manage' }
-	registerAdminNav app, { id: 'roles', label: 'Roles & permissions', icon: 'lucide:key-round', href: '/admin/roles', section: 'People', order: 51, capability: 'roles.manage' }
-	registerAdminNav app, { id: 'profile', label: 'Your profile', icon: 'lucide:circle-user', href: '/admin/profile', section: 'People', order: 59 }
-	registerAdminNav app, { id: 'logs', label: 'Logs', icon: 'lucide:scroll-text', section: 'System', order: 95 }
+	registerAdminNav app, { id: 'users', label: 'Users', icon: 'lucide:users', section: 'Admin', order: 50 }
+	registerAdminNav app, { id: 'users-staff', parent: 'users', label: 'Staff', href: '/admin/users?kind=staff', order: 1, capability: 'users.view' }
+	registerAdminNav app, { id: 'users-members', parent: 'users', label: 'Members', href: '/admin/users?kind=client', order: 2, capability: 'users.view' }
+	registerAdminNav app, { id: 'roles', parent: 'users', label: 'Roles', href: '/admin/roles', order: 3, capability: 'roles.manage' }
+	registerAdminNav app, { id: 'logs', parent: 'settings', label: 'Logs', icon: 'lucide:scroll-text', description: 'Who did what, and every mail the site sent.', order: 95 }
 	registerAdminNav app, { id: 'logs-audit', parent: 'logs', label: 'Audit log', href: '/admin/audit', order: 1, capability: 'audit.view' }
 	registerOptions app, 'users:staff', (c: Container) => (c.resolve('auth.service') as AuthService).staffOptions()
 	registerAuthApi app

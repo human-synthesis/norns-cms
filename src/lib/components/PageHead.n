@@ -1,3 +1,5 @@
+svelte:head
+	title {title} · Admin
 .page-head
 	.min-w-0
 		+if('back')

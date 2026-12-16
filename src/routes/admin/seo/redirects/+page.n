@@ -1,7 +1,8 @@
 .space-y-6
-	PageHead(title="Redirects" subtitle="Old URLs keep working. Renaming a published entry adds one automatically." back="/admin/seo" backLabel="SEO")
-	+if('form?.saved')
-		Banner(variant="success" icon="lucide:check") {form.saved}
+	PageHead(title="404s & redirects" subtitle="Old URLs keep working. Renaming a published entry adds a redirect by itself.")
+	FormStatus(form!="{form}")
+	+if('form?.failed')
+		Banner(variant="danger" icon="lucide:alert-triangle") {form.failed}
 	+if('form?.importErrors?.length')
 		Banner(variant="warning" icon="lucide:alert-triangle") {form.importErrors.join(' · ')}
 	Card
@@ -11,14 +12,13 @@
 			Field(label="To" name="to")
 				Input(name="to" value!="{form?.values?.to ?? ''}" placeholder="/new-path or https://…")
 			Field(label="Type" name="status")
-				Select(name="status" value!="{form?.values?.status ?? '301'}")
+				Select(name="status" aria-label="Status" value!="{form?.values?.status ?? '301'}")
 					option(value="301") 301 — moved permanently
 					option(value="302") 302 — temporary
 					option(value="410") 410 — gone for good
 			Btn(type="submit" variant="primary" icon="lucide:plus") Add
-	form.flex.flex-wrap.items-end.gap-2(method="GET")
-		Input(name="q" value!="{data.q}" placeholder="Search paths…" class="w-64")
-		Btn(type="submit" variant="secondary" icon="lucide:search") Search
+	FilterForm
+		Input(type="search" name="q" aria-label="Search" value!="{data.q}" placeholder="Search paths…" class="w-64")
 	+if('data.redirects.length === 0')
 		EmptyState(icon="lucide:corner-up-right" title="No redirects")
 	+else
@@ -51,6 +51,43 @@
 		form.space-y-3.pt-3(method="POST" action="?/import")
 			Textarea(name="csv" rows="6" placeholder="/old,/new\n/older,/new,302\n/removed,,410" class="font-mono text-xs")
 			Btn(type="submit" variant="secondary" icon="lucide:upload") Import
+	section#not-found.space-y-3
+		.flex.items-center.justify-between
+			h2.text-lg.font-semibold Not found (404)
+			+if('data.canBlock && data.notFound.some((n) => n.probe)')
+				a.text-sm(href="/admin/security/paths") Block scanner paths…
+			+if('data.notFound.length')
+				form(method="POST" action="?/clear404")
+					Btn(type="submit" variant="ghost" size="sm") Clear all
+		+if('data.notFound.length === 0')
+			p.text-sm(class="text-fg-muted") No missing pages recorded.
+		+else
+			.table-wrap
+				table.audit-table
+					thead
+						tr
+							th Path
+							th Hits
+							th Last seen
+							th Referrer
+							th
+					tbody
+						+each('data.notFound as n (n.path)')
+							tr
+								td
+									code.text-xs {n.path}
+									+if('n.probe')
+										Badge(variant="warning") probe
+								td {n.hits}
+								td.whitespace-nowrap {new Date(n.last_seen).toLocaleString()}
+								td.text-xs {n.referrer}
+								td.whitespace-nowrap
+									.flex.items-center.gap-2
+										a.text-sm(href="/admin/seo/redirects?from={encodeURIComponent(n.path)}") Redirect…
+										+if('data.canBlock')
+											form(method="POST" action="?/block")
+												input(type="hidden" name="pattern" value!="{n.probe ? n.pattern : n.path}")
+												Btn(type="submit" variant!="{n.probe ? 'secondary' : 'ghost'}" size="sm" icon="lucide:ban") {n.probe ? 'Block ' + n.pattern : 'Block'}
 
 <script>
 	{ data, form } := $props()
