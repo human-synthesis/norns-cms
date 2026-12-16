@@ -19,6 +19,7 @@ import { comments } from '$lib/norns/comments/server/public'
 //   /<articles>/<tag>/<slug>           tag archive
 //   /<authors>/<slug>                  author page
 //   /<type section>/<slug>, /<slug>    entries (pages may be nested)
+//   /search                            search results (when switched on, until a page takes the URL)
 //   /cookies                           cookie declaration (until a page takes the URL)
 //
 // Every view returns `switcher`: where this same page lives in each
@@ -136,6 +137,11 @@ export load := page.load
 			byLocale := Object.fromEntries res.alternates.map((a) => [a.locale, a.path])
 			fallbackName := res.fallbackFrom ? (i18n(c).language(res.fallbackFrom).native || res.fallbackFrom) : null
 			return { kind: 'entry', res, extra, fallbackName, discussion, seo: await seo(c).forEntry(res, extra), switcher: switcherFor(c, loc, (code) => byLocale[code] ?? null) }
+
+		if rest === '/search' && (await settings(c).get('site')).search
+			q := (url.searchParams.get('q') ?? '').trim().slice(0, 200)
+			found := await cms(c).search q, { page: pageNo }
+			return { kind: 'search', q, found, path: `${loc.base}/search`, seo: await seo(c).forPage({ title: t('search.title'), path: `${loc.base}/search`, noindex: true }), switcher: switcherFor(c, loc, => '/search') }
 
 		if rest === '/cookies'
 			return { kind: 'cookies', declaration: await consent(c).declaration(), seo: await seo(c).forPage({ title: t('cookies.title'), path: `${loc.base}/cookies` }), switcher: switcherFor(c, loc, => '/cookies') }

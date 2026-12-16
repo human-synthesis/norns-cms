@@ -29,6 +29,28 @@ export function markdownSources(fields, data, blockLookup) {
 	return out;
 }
 
+const PROSE = new Set(['text', 'textarea', 'markdown', 'lines', 'tags']);
+
+/** What people can read in a document, as plain text, for the search index. */
+export function searchText(fields, data, blockLookup) {
+	const out = [];
+	walkFields(fields, data, blockLookup, (f, value) => {
+		if (!PROSE.has(f.type) || !value || /^(seo|navOrder)/.test(f.name)) return;
+		out.push(Array.isArray(value) ? value.join(', ') : f.type === 'markdown' ? withoutMarkdown(String(value)) : String(value));
+	});
+	return out.join(' · ').replace(/\s+/g, ' ').trim();
+}
+
+const withoutMarkdown = (md) =>
+	md
+		.replace(/^\s*(```|~~~|:::).*$/gm, ' ') // fences and directives
+		.replace(/^\s*::.*$/gm, ' ')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+		.replace(/^[\s|:-]+$/gm, ' ') // table rules
+		.replace(/[*_`~|]+/g, ' ');
+
 /** Every media id referenced by image fields (not markdown; that is pre-rendered). */
 export function mediaIds(fields, data, blockLookup) {
 	const out = new Set();

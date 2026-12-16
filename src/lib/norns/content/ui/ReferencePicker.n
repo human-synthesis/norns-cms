@@ -1,0 +1,33 @@
++if('multiple')
+	MultiSelect(name!="{name}" items!="{known}" source!="{find}" placeholder="Type to find an entry" bind:value!="{many}")
++else
+	Autocomplete(name!="{name}" items!="{known}" source!="{find}" placeholder="Type to find an entry" bind:value!="{one}")
+
+<script>
+	import { onMount } from 'svelte'
+
+	// A reference field with too many entries for a plain list: finds them
+	// while typing, through /admin/options.json. `name` submits the ids in a
+	// form; `value` can be bound inside blocks and repeaters.
+	{ lookup, name, value = $bindable(), multiple = false } .= $props()
+
+	chosen := (Array.isArray(value) ? value : [value]).map(Number).filter((n) => n > 0).map(String)
+	one .= $state chosen[0]
+	many .= $state chosen
+	// The titles of what was chosen before.
+	known .= $state []
+
+	ask := async (params) =>
+		res := await fetch `/admin/options.json?${new URLSearchParams({ key: lookup, ...params })}`
+		return [] unless res.ok
+		(await res.json()).data.map (o) => ({ value: String(o.value), label: o.label })
+
+	find := (q) => ask { q }
+
+	onMount async =>
+		known = await ask({ ids: chosen.join(',') }) if chosen.length
+
+	$effect =>
+		next := if multiple then many.map(Number) else (if one then Number(one) else null)
+		value = next unless JSON.stringify(next) === JSON.stringify(value ?? null)
+</script>

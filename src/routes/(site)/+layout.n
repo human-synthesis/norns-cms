@@ -9,6 +9,8 @@ a.skip-link(href="#main") {t('nav.skip')}
 			nav.site-nav(aria-label="Main")
 				+each('data.nav as item (item.href)')
 					a.nav-link(href!="{item.href}" aria-current!="{current(item.href) ? 'page' : undefined}") {item.typeId ? t('type.' + item.typeId + '.plural') : item.label}
+				+if('data.site.search')
+					a.nav-link(href!="{(data.i18n.base || '') + '/search'}" aria-current!="{current((data.i18n.base || '') + '/search') ? 'page' : undefined}") {t('search.title')}
 				+if('data.user?.staff')
 					a.nav-link(href="/admin") {t('nav.admin')}
 				+elseif('data.user')

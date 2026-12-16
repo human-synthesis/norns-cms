@@ -37,7 +37,7 @@ export load := page.load
 		footerForm := formsCfg.footerForm ? await forms(c).localized(String(formsCfg.footerForm), loc.language) : null
 		{
 			footerForm
-			site: { title: site.title, tagline: site.tagline, footerText: site.footerText, registration: site.registration }
+			site: { title: site.title, tagline: site.tagline, footerText: site.footerText, registration: site.registration, search: !!site.search }
 			nav: await cms(c).nav()
 			user: user ? { name: user.name || user.email, staff: isStaff(user) } : null
 			seoSite: await seo(c).siteHead()

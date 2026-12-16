@@ -6,7 +6,7 @@ import type { TypeRegistry } from './registry'
 import type { Draft, EntriesRepo, Entry, ListOpts } from './repo'
 import { compileFields } from './compile'
 import { renderMarkdown, collectRefs } from './markdown.js'
-import { markdownSources, mediaIds, renderFields } from './walk.js'
+import { markdownSources, mediaIds, renderFields, searchText } from './walk.js'
 import { stable } from './diff.js'
 import { can } from '../../auth/shared/can'
 import { getScope } from '@human-synthesis/norns/server'
@@ -31,6 +31,10 @@ export type Conflict =
 export type SaveResult = { ok: true, id: number, entry: Entry } | { ok: false, issues: any[], conflict?: Conflict, existing?: number }
 
 // How long deleted entries stay in the trash.
+// Choices a reference field shows as a plain list.
+FEW := 100
+choices := (entries: Entry[]) => entries.map (e) => ({ value: e.id, label: e.title || e.slug })
+
 export TRASH_DAYS := 30
 
 export type Viewer =
@@ -125,7 +129,7 @@ export class ContentService
 			if f.type === 'repeater'
 				out.push { ...f, fields: await @withOptions(f.fields ?? []) }
 			else if key
-				out.push { ...f, options: await @optionsFor(key) }
+				out.push await @withChoices(f, key)
 			else
 				out.push f
 		out
@@ -135,9 +139,20 @@ export class ContentService
 		return await provider(@c) if provider
 		if key.startsWith('entries:')
 			typeId := key.slice(8)
-			entries := await @repo.list typeId, { limit: 500, order: 'title' }
-			return entries.map (e) => ({ value: e.id, label: e.title || e.slug })
+			return choices await @repo.list(typeId, { limit: FEW + 1, order: 'title', brief: true })
 		[]
+
+	// A field with its choices. Entries beyond a short list are looked up
+	// while typing instead (`lookup`; ReferencePicker).
+	async withChoices(f: FieldDef, key: string): Promise<FieldDef>
+		options := await @optionsFor key
+		return { ...f, options: [], lookup: key } if key.startsWith('entries:') && options.length > FEW && !@registry.options(key)
+		{ ...f, options }
+
+	// Entries for a reference field: the ones in `ids`, else matches of `q`.
+	async lookup(key: string, q: string, ids: number[] = []): Promise<{ value: any, label: string }[]>
+		return [] unless key.startsWith('entries:') && @getType(key.slice(8))
+		choices await @repo.list(key.slice(8), { ...(ids.length ? { ids } : { q: q || undefined }), limit: ids.length || 20, order: 'title', brief: true })
 
 	// Everything the generic editor needs, with dynamic options resolved and
 	// block definitions stripped of server functions.
@@ -233,6 +248,7 @@ export class ContentService
 		else
 			entryId = await @repo.insert { type: ct.id, locale, title, slug, data, rendered, visibility, markets, authorId: userId, group: extra.group ?? null, translationOf: extra.translationOf ?? null, sourceUpdatedAt: extra.sourceUpdatedAt ?? null }
 		entry := (await @repo.get ct.id, entryId) as Entry
+		await @index ct, entry
 		await @runHooks 'afterSave', { ct, entry, prev, user }
 		await @moved ct, prev, entry, user if prev?.status === 'published'
 		{ ok: true, id: entryId, entry }
@@ -354,6 +370,7 @@ export class ContentService
 		await @repo.setStatus id, next, (next === 'published' ? at : null), userId, content, (next === 'published' ? null : prev)
 		entry := (await @repo.get ct.id, id) as Entry
 		if pending
+			await @index ct, entry
 			await @runHooks 'afterSave', { ct, entry, prev, user: opts.user }
 			await @moved ct, prev, entry, opts.user if next === 'published'
 		await @runHooks 'status', { ct, entry, from: prev.status, to: next, user: opts.user, applied: !!pending }
@@ -443,6 +460,24 @@ export class ContentService
 		resolver := @c.resolve('content.mediaResolver') as (ids: number[]) => Promise<Record<string, any>>
 		await resolver ids
 
+	index(ct: ContentType, entry: Entry)
+		@repo.index entry.id, entry.title, searchText(@fields(ct), entry.data, @blockLookup)
+
+	// What visitors find in the request's language: live, public entries.
+	// `excerpt` is a list of { text, hit }, so a page never prints raw HTML.
+	async search(q: string, opts: { page?: number, perPage?: number, locale?: string } = {})
+		loc := @current()
+		perPage := opts.perPage ?? 10
+		page := Math.max 1, opts.page ?? 1
+		{ total, hits } := await @repo.search q.slice(0, 200), { locale: opts.locale ?? loc.language, market: loc.market, limit: perPage, offset: (page - 1) * perPage }
+		{
+			total, page
+			pages: Math.max 1, Math.ceil(total / perPage)
+			hits: hits.filter((h) => @registry.get(h.type)).map (h) =>
+				ct := @mustType h.type
+				{ id: h.id, type: h.type, title: h.title, url: @urlFor(ct, h), excerpt: String(h.excerpt ?? '').split(/(?=\u0001)|\u0002/).filter(Boolean).map((text) => ({ text: text.replace('\u0001', ''), hit: text.startsWith('\u0001') })) }
+		}
+
 	// Re-render cached HTML, e.g. after media alt text changed or a
 	// renderer upgrade. Without ids: every entry.
 	async rerender(ids?: number[]): Promise<number>
@@ -454,6 +489,7 @@ export class ContentService
 			ct := @registry.get entry.type
 			continue unless ct
 			await @repo.setRendered id, await @renderData(ct, entry.data, entry.locale)
+			await @index ct, entry
 			n++
 		n
 

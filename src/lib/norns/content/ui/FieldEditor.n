@@ -11,6 +11,8 @@
 		input(type="hidden" name!="{field.name}" value="false")
 		Switch(name!="{field.name}" checked!="{!!value}")
 		span.text-sm(class="text-fg-muted") {field.help ?? ''}
++elseif('field.lookup')
+	ReferencePicker(name!="{field.name}" lookup!="{field.lookup}" value!="{value}" multiple!="{field.type === 'references'}")
 +elseif('field.type === "select" || field.type === "reference" || field.type === "term"')
 	Select(name!="{field.name}" value!="{value == null ? '' : String(value)}")
 		+if('!field.required || field.type !== "select"')
@@ -57,6 +59,7 @@
 	import MarkdownEditor from './MarkdownEditor.n'
 	import BlocksEditor from './BlocksEditor.n'
 	import JsonField from './JsonField.n'
+	import ReferencePicker from './ReferencePicker.n'
 	import MediaPicker from '../../media/ui/MediaPicker.n'
 
 	// One control per field type, for named (form-posted) fields. Labels,

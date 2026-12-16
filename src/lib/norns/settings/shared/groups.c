@@ -16,6 +16,7 @@ export siteSettings := {
 			{ value: 'invite', label: 'Invite only — staff create client accounts' }
 			{ value: 'open', label: 'Open — anyone can register' }
 		] }
+		{ name: 'search', label: 'Search page', type: 'boolean', default: false, help: 'Adds a search page at /search and a link to it in the header.' }
 		{ name: 'pageCache', label: 'Page cache', type: 'select', default: '0', required: true, help: 'Visitors get a stored copy of a page, which is much faster. A change shows on the site within this time; signed-in people always see the current page.', options: [
 			{ value: '0', label: 'Off' }
 			{ value: '1', label: '1 minute' }

@@ -61,7 +61,7 @@ export registerContentApi := (app: Container) =>
 		summary: 'List entries of a type'
 		query: [
 			{ name: 'status', description: 'draft | in_review | scheduled | published (live) | edited (live with unpublished changes) | trash' }
-			{ name: 'q', description: 'Search titles and slugs' }
+			{ name: 'q', description: 'Full-text search in the published text, titles and slugs' }
 			{ name: 'author', description: 'A user id, or "me"' }
 			{ name: 'locale', description: 'Only entries in this language' }
 			{ name: 'limit', description: '1–100, default 50' }

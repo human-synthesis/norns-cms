@@ -46,6 +46,13 @@ export type Content =
 
 type Statement = [string, any[]]
 
+// What someone typed → an FTS5 query: every word, the last letters of each
+// may be missing. Null when there is nothing to look for.
+export matchQuery := (q: string): string | null =>
+	words := String(q ?? '').match(/[\p{L}\p{N}]+/gu) ?? []
+	return null unless words.length
+	words.slice(0, 12).map((w) => `"${w}"*`).join(' ')
+
 export type ListOpts =
 	status?: string            // draft | in_review | published | scheduled | live | edited | trash
 	q?: string
@@ -105,8 +112,10 @@ export class EntriesRepo
 			where.push 'status = ?'
 			params.push opts.status
 		if opts.q
-			where.push '(title LIKE ? OR slug LIKE ?)'
+			words := matchQuery opts.q
+			where.push `(title LIKE ? OR slug LIKE ?${words ? ' OR id IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH ?)' : ''})`
 			params.push `%${opts.q}%`, `%${opts.q}%`
+			params.push words if words
 		if opts.authorId
 			where.push 'author_id = ?'
 			params.push opts.authorId
@@ -149,6 +158,24 @@ export class EntriesRepo
 		{ sql, params } := @where type, opts
 		row := await @db.get `SELECT COUNT(*) AS n FROM entries WHERE ${sql}`, params
 		Number(row?.n ?? 0)
+
+	// Public full-text search, best match first. A match in the title counts
+	// ten times. Excerpts mark the words found with \u0001 … \u0002.
+	async search(q: string, opts: { locale: string, market?: string | null, limit: number, offset: number }): Promise<{ total: number, hits: any[] }>
+		words := matchQuery q
+		return { total: 0, hits: [] } unless words
+		{ sql, params } := @where null, { status: 'live', visibility: 'public', locale: opts.locale, market: opts.market ?? undefined }
+		from := `FROM entries_fts JOIN entries ON entries.id = entries_fts.rowid WHERE entries_fts MATCH ? AND ${sql.replaceAll(/\btitle\b/g, 'entries.title')}`
+		hits := await @db.all `SELECT entries.id, entries.type, entries.locale, entries.slug, entries.title, snippet(entries_fts, 1, char(1), char(2), '…', 28) AS excerpt ${from} ORDER BY bm25(entries_fts, 10.0, 1.0) LIMIT ? OFFSET ?`, [words, ...params, opts.limit, opts.offset]
+		row := await @db.get `SELECT COUNT(*) AS n ${from}`, [words, ...params]
+		{ total: Number(row?.n ?? 0), hits }
+
+	async index(id: number, title: string, body: string): Promise<void>
+		await @db.batch [
+			['DELETE FROM entries_fts WHERE rowid = ?', [id]]
+			['INSERT INTO entries_fts (rowid, title, body) VALUES (?, ?, ?)', [id, title, body.slice(0, 200_000)]]
+		]
+		return
 
 	async countsByType(): Promise<any[]>
 		await @db.all `SELECT type, COUNT(*) AS total, SUM(${LIVE}) AS live, SUM(${REVIEW}) AS review FROM entries WHERE deleted_at IS NULL GROUP BY type`, [Date.now()]
@@ -299,7 +326,10 @@ export class EntriesRepo
 		return
 
 	async remove(id: number): Promise<void>
-		await @db.run 'DELETE FROM entries WHERE id = ?', [id]
+		await @db.batch [
+			['DELETE FROM entries_fts WHERE rowid = ?', [id]]
+			['DELETE FROM entries WHERE id = ?', [id]]
+		]
 		return
 
 	async revisions(entryId: number): Promise<any[]>

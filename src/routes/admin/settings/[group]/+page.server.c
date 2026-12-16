@@ -35,7 +35,7 @@ export load := page.load
 		fields := []
 		for f of group.fields
 			key := f.type === 'reference' ? `entries:${f.to}` : (f.optionsFrom ?? null)
-			fields.push key ? { ...f, options: await cms(container).optionsFor(key) } : f
+			fields.push key ? await cms(container).withChoices(f, key) : f
 		{ group: { id: group.id, label: group.label, description: group.description, fields }, values: base, base, lang, def, languages: translatable.length ? languages : [], translating: false }
 
 export actions := page.actions

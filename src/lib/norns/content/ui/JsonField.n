@@ -27,6 +27,8 @@
 	textarea.textarea(value!="{Array.isArray(value) ? value.join('\\n') : (value ?? '')}" rows="3" oninput!="{(e) => value = e.currentTarget.value.split('\\n')}")
 +elseif('field.type === "boolean"')
 	Switch(bind:checked!="{value}")
++elseif('field.lookup')
+	ReferencePicker(lookup!="{field.lookup}" bind:value!="{value}" multiple!="{field.type === 'references'}")
 +elseif('field.type === "select" || field.type === "term" || field.type === "reference"')
 	Select(bind:value!="{value}")
 		option(value="") —
@@ -45,6 +47,7 @@
 	import MarkdownEditor from './MarkdownEditor.n'
 	import MediaPicker from '../../media/ui/MediaPicker.n'
 	import JsonField from './JsonField.n'
+	import ReferencePicker from './ReferencePicker.n'
 
 	// A field bound to a value in a JSON structure (block props, repeater
 	// items) instead of a named form input. A top-level repeater passes

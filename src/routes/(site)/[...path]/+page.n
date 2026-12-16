@@ -78,6 +78,29 @@
 					.font-semibold.text-lg {e.title}
 					+if('e.data.summary')
 						p.text-sm.mt-1(class="text-fg-muted") {e.data.summary}
++elseif('data.kind === "search"')
+	.space-y-8
+		h1.text-4xl.font-bold.tracking-tight {t('search.title')}
+		form.flex.gap-2.max-w-prose(method="GET" role="search")
+			Input(type="search" name="q" value!="{data.q}" aria-label!="{t('search.placeholder')}" placeholder!="{t('search.placeholder')}")
+			Btn(type="submit" variant="primary") {t('search.title')}
+		+if('data.q')
+			p(class="text-fg-muted" role="status") {data.found.total ? t('search.results', { n: data.found.total, q: data.q }) : t('search.none', { q: data.q })}
+			ul.space-y-6
+				+each('data.found.hits as hit (hit.id)')
+					li.max-w-prose
+						a.font-semibold.text-lg(href!="{hit.url}") {hit.title}
+						p.text-sm.mt-1(class="text-fg-muted")
+							+each('hit.excerpt as part')
+								+if('part.hit')
+									mark {part.text}
+								+else
+									| {part.text}
+			.flex.gap-4
+				+if('data.found.page > 1')
+					a(href!="{searchPage(data.found.page - 1)}" rel="prev") ← {data.found.page - 1}
+				+if('data.found.page < data.found.pages')
+					a(href!="{searchPage(data.found.page + 1)}" rel="next") {data.found.page + 1} →
 +elseif('data.kind === "cookies"')
 	article.page-view
 		h1.page-title {t('cookies.title')}
@@ -99,4 +122,5 @@
 	import Comments from '$lib/norns/comments/ui/Comments.n'
 	import { t } from '$lib/norns/i18n/ui/t.js'
 	{ data } := $props()
+	searchPage := (n) => `${data.path}?q=${encodeURIComponent(data.q)}&page=${n}`
 </script>
