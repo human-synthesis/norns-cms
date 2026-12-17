@@ -71,9 +71,8 @@ database_id = "1c69b792-cc7c-4126-a1c3-51e38fb375a0"
 migrations_dir = "migrations/d1"
 
 # Preview: a separate Worker with its own database and media, so nothing done
-# there reaches the live site. Built with CLOUDFLARE_ENV=preview; deployed by
-# .github/workflows/deploy.yml on every push to main once it is set up (see
-# "Deploying" in README.md). No custom domain, no cron triggers, no mail key.
+# there reaches the live site. Built with CLOUDFLARE_ENV=preview and deployed
+# by hand (see "Deploy" in README.md). No custom domain, no cron triggers, no mail key.
 [env.preview]
 name = "norns-cms-preview"
 workers_dev = true
