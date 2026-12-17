@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { MediaRepo, Media, MediaQuery } from './repo'
 import { r2Storage, dirStorage, imageSize, sniffMime } from './storage.js'
+import { stripJpegMetadata } from './jpeg.js'
 import { binding, envVar } from '../../settings/server/public'
 
 export MAX_BYTES := 10 * 1024 * 1024
@@ -46,7 +47,9 @@ export class MediaService
 		mime := sniffMime bytes
 		return { ok: false, error: `${file.name}: only PNG, JPEG, GIF, WebP, AVIF and PDF files are allowed` } unless mime && ALLOWED.includes(mime)
 		dims := mime.startsWith('image/') ? imageSize(bytes) : null
-		{ ok: true, bytes, mime, width: dims?.width ?? null, height: dims?.height ?? null }
+		// Photos carry where and when they were taken; that is not for the site.
+		clean := mime === 'image/jpeg' ? stripJpegMetadata(bytes) : bytes
+		{ ok: true, bytes: clean, mime, width: dims?.width ?? null, height: dims?.height ?? null }
 
 	async upload(file: File, meta: { alt?: string, caption?: string, folder?: string, authorId?: number | null } = {})
 		found := await @examine file
@@ -101,6 +104,9 @@ export class MediaService
 
 	update(id: number, fields: { alt?: string, caption?: string, filename?: string, folder?: string })
 		@repo.update id, (if fields.folder === undefined then fields else { ...fields, folder: cleanFolder(fields.folder) })
+
+	onPublicPage(id: number)
+		@repo.onPublicPage id
 
 	usage(id: number)
 		@repo.usage id

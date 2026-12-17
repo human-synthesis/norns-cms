@@ -573,7 +573,9 @@ export class ContentService
 				continue unless segments[0] === base
 				if segments.length === 1
 					if ct.listable
-						entries := await @repo.list ct.id, { status: 'live', limit: 100, order: 'published', locale: loc.language, market: loc.market ?? undefined }
+						// Members-only entries would arrive whole, so others do not get them.
+						visibility := (vw.member || vw.preview) ? undefined : 'public'
+						entries := await @repo.list ct.id, { status: 'live', visibility, limit: 100, order: 'published', locale: loc.language, market: loc.market ?? undefined }
 						return { kind: 'list', ct, entries: entries.map publicly }
 					continue
 			else

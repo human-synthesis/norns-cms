@@ -66,7 +66,11 @@ Features:
 
 **Saving and publishing.** `cms(c).save()` on a published entry writes `entries.draft` (JSON) and leaves the live columns alone; `setStatus(…, 'published')` puts the draft live, `'in_review'` sends it to review (`draft_status`), `discard()` drops it. So a test or script that changes a live entry needs `save` **and** `setStatus`. `afterSave` runs when the live values change, `draft` when only the draft does. Edit from `cms(c).working(entry)`, not `entry.data`. `save(…, { version })` returns `{ ok: false, conflict }` when someone saved since. `remove()` moves to the trash (`deleted_at`; the repo hides it everywhere), `untrash()` restores a draft, `erase()` and the daily purge (30 days) delete for good and run `delete`. SQL on `entries` outside the repo must filter `deleted_at`. Several writes that belong together go through `db.batch([[sql, params], …])`, never separate `run` calls.
 
-**Permissions.** Routes check capabilities with `requireCap(user, 'content.publish')`; the admin nav hides what the user lacks. Owners and admins hold `*`; editor, author, viewer and member are built-in rows in `roles`; custom roles pick from the capabilities features declare. Only owners manage owners, the last active owner cannot be removed, nobody changes their own role or status.
+**Permissions.** Routes check capabilities with `requireCap(user, 'content.publish')`; the admin nav hides what the user lacks. Owners and admins hold `*`; editor, author, viewer and member are built-in rows in `roles`; custom roles pick from the capabilities features declare. Only owners manage owners, the last active owner cannot be removed, nobody changes their own role or status. **Nobody hands out more than they have**: giving a staff role, or changing, resetting or signing out someone who has it, needs every capability of that role (`auth(c).grantProblem`, part of `auth(c).guard`); the same goes for the capabilities of a custom role. An API key counts with its own capabilities, not its maker's.
+
+**Guarding a path.** Never compare `event.url.pathname` to decide who may see something: it is not decoded, while the router does decode it (`/%61dmin` runs `/admin`). Use `isUnder(event, '/admin')` or `routePath(event)` from `settings/server/public`.
+
+**Sessions.** The cookie holds a random token; the `sessions` table, and so `user.sessionId`, only its SHA-256. Changing one's own email needs the current password, and a member confirms the new address.
 
 **Secrets** (`wrangler secret put`, `.dev.vars` locally — never in `wrangler.toml`): `CMS_SECRET` (encrypts 2FA secrets and the Turnstile secret key, signs form tokens), `CRON_SECRET` (cron triggers: daily maintenance at `17 3 * * *`, search engine notifications every half hour), `GOOGLE_SERVICE_ACCOUNT` (optional: service-account key file JSON; sitemap submission to Search Console), `AIOSIS_API_KEY` (required: mail through Aiosis Emails), `TURNSTILE_SECRET_KEY` (optional: overrides the key saved in Admin → Form protection), `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ZONE_ID` (optional: override the token and zone saved in Security → Cloudflare firewall), `ANTHROPIC_API_KEY` (optional: AI translation; `ANTHROPIC_MODEL` overrides the default `claude-opus-5-5`). Vars: `CMS_PUBLIC_URL` (the primary localisation's host); `MAIL_DOMAIN` (sender domain set up in Aiosis); `AIOSIS_API_URL` overrides the Aiosis base URL.
 
@@ -141,6 +145,16 @@ Deploys and pushes are user-gated: never push or run `wrangler deploy` without a
 - `$lib` comes from `nornsCivetPlugin()`; `$app/environment` is now `$app/env`; the visitor's country is `event.request.cf`.
 - With `curl`, form actions need `-H 'Origin: http://localhost:5173'` (CSRF check) and `-H 'Accept: text/html'`; without Accept, SvelteKit answers in its JSON action protocol with status 200. Use `--data-urlencode 'body@file'` for multi-line Markdown; the container shell is `sh`, so `$'…'` does not work.
 
+## Content is not trusted
+
+Anyone who writes may be someone else tomorrow, so nothing typed into the CMS may run in a visitor's or colleague's browser:
+
+- `renderMarkdown` escapes all text and filters raw HTML through an allowlist. A new renderer or directive must escape what it prints, and `tests/security.test.js` (*Markdown cannot carry script*) must get its case.
+- The nonce goes only to `<script>` tags written as `<script>` or `<script …>`.
+- `consent.scripts_custom` is needed for everything that decides which code runs on the site: pasted code, Google Tag Manager, Matomo and a Plausible script from another address.
+- After an update that changes the renderer, run Maintenance → *Re-render all*: pages keep the HTML of their last save.
+- A list for visitors filters `visibility`: an entry in the page data arrives whole, also when the page shows only its title.
+
 ## Page cache
 
 Settings → Site → *Page cache* keeps rendered public pages, feeds, sitemaps and `llms.txt` for the chosen minutes (Off by default). `pageCacheHandle` (`settings/server/page-cache.c`) runs before every other handle, so a hit makes no database query.
@@ -161,5 +175,7 @@ Settings → Site → *Page cache* keeps rendered public pages, feeds, sitemaps 
 Reference fields list up to 100 entries; with more, `ReferencePicker` finds them while typing (`/admin/options.json`).
 
 ## Media
+
+JPEG files lose what the camera wrote besides the picture (place, time, device) on upload; only the rotation is kept. PNG, WebP and AVIF files are stored as they are. `/media/by-id/<id>` leads visitors only to files shown on a live, public entry; staff with `media.view` reach all of them.
 
 A folder is only a name on the file. The address `/media/<key>` never changes: *Replace the file* puts new bytes of the same type behind it and raises `version`, which the CMS adds as `?v=` so that browsers fetch the new one (addresses with the current `v` are kept for a year, plain ones for an hour). The browser shrinks photos over 2560 pixels before the upload, unless that is switched off; *Cloudflare Image Resizing* in Settings → Site adds smaller sizes per screen.

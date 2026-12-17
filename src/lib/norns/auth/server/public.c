@@ -3,6 +3,7 @@ import { error, redirect, fail } from '@sveltejs/kit'
 import type { AuthService, SessionUser, SecondFactor } from './service'
 import type { User } from './repo'
 import { can, isStaff } from '../shared/can'
+import { routePath, isUnder } from '../../settings/server/public'
 
 export type { User, SessionUser }
 export { can, isStaff }
@@ -30,6 +31,7 @@ export auth := (c: Container) => {
 	profiles: (ids: number[]) => svc(c).profiles(ids)
 	authorBySlug: (slug: string) => svc(c).authorBySlug(slug)
 	updateUser: (id: number, input: any, actor: any) => svc(c).updateUser(id, input, actor)
+	updateProfile: (user: any, input: any, password: string) => svc(c).updateProfile(user, input, password)
 	setPassword: (id: number, password: string, actor: any) => svc(c).setPassword(id, password, actor)
 	changePassword: (user: any, current: string, next: string) => svc(c).changePassword(user, current, next)
 	invite: (input: any, actor: any) => svc(c).invite(input, actor)
@@ -45,6 +47,8 @@ export auth := (c: Container) => {
 	exportData: (userId: number) => svc(c).exportData(userId)
 	checkPassword: (userId: number, password: string) => svc(c).checkPassword(userId, password)
 	guard: (actor: any, id: number) => svc(c).canChange(actor, id)
+	// Why this person may not give someone this role, or null.
+	grantProblem: (actor: any, roleId: string) => svc(c).grantProblem(actor, roleId)
 	roles: (kind?: string) => svc(c).roles(kind)
 	role: (id: string) => svc(c).role(id)
 	saveRole: (input: any, actor: any) => svc(c).saveRole(input, actor)
@@ -95,10 +99,12 @@ export clientIp := (event: any) =>
 	catch
 		event.request.headers.get('cf-connecting-ip') ?? 'unknown'
 
-// Only same-site relative paths survive as post-login redirects.
+// Only same-site relative paths survive as post-login redirects. Browsers
+// read a backslash as a slash and drop tabs and newlines, so "/<tab>/evil.com"
+// would leave the site too.
 export safeNext := (next: any, fallback: string) =>
 	n := String(next ?? '')
-	(n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\')) ? n : fallback
+	(n.startsWith('/') && !n.startsWith('//') && !/[\\\u0000-\u001f]/.test(n)) ? n : fallback
 
 ACCOUNT_PUBLIC := ['/account/login', '/account/register', '/account/forgot']
 
@@ -124,8 +130,11 @@ export sessionHandle := (opts: { protect?: string[] } = {}) =>
 		user := sid ? await auth(event.locals.container).userForSession(sid) : undefined
 		event.locals.user = user ?? null
 		path := event.url.pathname
+		route := routePath event
 		isGet := event.request.method === 'GET' || event.request.method === 'HEAD'
-		under := (p: string) => path === p || path.startsWith(p + '/')
+		under := (p: string) => isUnder event, p
+		// An exception to a rule counts for the route that really runs.
+		runs := (p: string) => route === p || route.startsWith(p + '/')
 		if protect.some(under)
 			unless user
 				throw redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`) if isGet
@@ -133,10 +142,10 @@ export sessionHandle := (opts: { protect?: string[] } = {}) =>
 			unless isStaff(user)
 				throw redirect(303, '/account') if isGet
 				throw error 403, 'This area is for staff'
-			if user.needs2fa && !under('/admin/profile')
+			if user.needs2fa && !runs('/admin/profile')
 				throw redirect(303, '/admin/profile?enroll=1') if isGet
 				throw error 403, 'Set up two-factor sign-in first'
-		if under('/account') && !ACCOUNT_PUBLIC.some(under)
+		if under('/account') && !ACCOUNT_PUBLIC.some(runs)
 			unless user
 				throw redirect(303, `/account/login?next=${encodeURIComponent(path)}`) if isGet
 				throw error 403, 'Sign in to do that'

@@ -109,6 +109,8 @@ export class UsersRepo
 		r.changes
 
 	// --- sessions ----------------------------------------------------------
+	// `id` is the SHA-256 of the token in the cookie (AuthService hashes it), so
+	// nothing read from this table can be used to sign in.
 
 	async createSession(id: string, userId: number, expiresAt: number, userAgent: string): Promise<void>
 		now := Date.now()
@@ -181,6 +183,11 @@ export class UsersRepo
 		r := await @db.run 'DELETE FROM tokens WHERE expires_at < ? OR used_at IS NOT NULL', [Date.now() - 24 * 3600 * 1000]
 		r.changes
 
+	// Every open link and sign-in step of a user stops working.
+	async dropTokens(userId: number): Promise<void>
+		await @db.run 'DELETE FROM tokens WHERE user_id = ? AND used_at IS NULL', [userId]
+		return
+
 	// --- audit -------------------------------------------------------------
 
 	async audit(actorId: number | null, actor: string, action: string, target: string, meta: Record<string, any>): Promise<void>
@@ -209,20 +216,18 @@ export class UsersRepo
 
 	// --- rate limits -------------------------------------------------------
 
-	// Fixed window counter. Returns the count after this hit.
+	// Fixed window counter. Returns the count after this hit. One statement,
+	// so requests sent at the same time cannot slip past a limit together.
 	async hit(key: string, windowMs: number): Promise<number>
 		now := Date.now()
-		row := await @db.get 'SELECT count, window_start FROM rate_limits WHERE key = ?', [key]
-		if !row || now - row.window_start > windowMs
-			await @db.run 'INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, window_start = excluded.window_start', [key, now]
-			return 1
-		await @db.run 'UPDATE rate_limits SET count = count + 1 WHERE key = ?', [key]
-		row.count + 1
+		over := now - windowMs
+		row := await @db.get 'INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = CASE WHEN window_start < ? THEN 1 ELSE count + 1 END, window_start = CASE WHEN window_start < ? THEN excluded.window_start ELSE window_start END RETURNING count', [key, now, over, over]
+		Number row.count
 
-	async peekHits(key: string, windowMs: number): Promise<number>
-		row := await @db.get 'SELECT count, window_start FROM rate_limits WHERE key = ?', [key]
-		return 0 if !row || Date.now() - row.window_start > windowMs
-		row.count
+	// Takes one hit back: the attempt turned out to be fine.
+	async unhit(key: string): Promise<void>
+		await @db.run 'UPDATE rate_limits SET count = count - 1 WHERE key = ? AND count > 0', [key]
+		return
 
 	async clearHits(key: string): Promise<void>
 		await @db.run 'DELETE FROM rate_limits WHERE key = ?', [key]

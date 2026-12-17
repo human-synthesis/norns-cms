@@ -17,7 +17,8 @@ export POST := route
 	handler: async ({ container, event }) =>
 		secret := envVar 'CRON_SECRET'
 		given := event.request.headers.get('x-cron-key') ?? ''
-		unless secret && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret))
+		same := !!secret && Buffer.byteLength(given) === Buffer.byteLength(secret) && timingSafeEqual(Buffer.from(given), Buffer.from(secret))
+		unless same
 			throw error 403, 'Forbidden'
 		cron := event.request.headers.get('x-cron') ?? ''
 		out := {} as Record<string, any>

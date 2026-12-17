@@ -1,6 +1,6 @@
 import type { Container } from '@human-synthesis/norns/server'
 import { registerEndpoint, apiError, paging } from '../../api/server/public'
-import { consent } from './public'
+import { consent, runsOwnCode } from './public'
 import { can, audit } from '../../auth/server/public'
 
 // API shape → the admin form's raw shape (config_<name> fields).
@@ -19,9 +19,10 @@ toRaw := (body: any, current: any = null) =>
 		raw[`config_${k}`] = v
 	raw
 
-guardCustom := (user: any, provider: string, current: any) =>
-	if (provider === 'custom' || current?.provider === 'custom') && !can(user, 'consent.scripts_custom')
-		throw apiError 403, 'Custom code needs the consent.scripts_custom capability'
+guardCustom := (user: any, raw: any, current: any) =>
+	own := runsOwnCode(raw.provider, { src: raw.config_src }) || (current && runsOwnCode(current.provider, current.config))
+	if own && !can(user, 'consent.scripts_custom')
+		throw apiError 403, 'Custom code, tag managers and scripts from your own address need the consent.scripts_custom capability'
 
 export registerConsentApi := (app: Container) =>
 	registerEndpoint app, {
@@ -50,10 +51,10 @@ export registerConsentApi := (app: Container) =>
 	}
 	registerEndpoint app, {
 		method: 'POST', path: '/consent/scripts', capability: 'consent.manage', tag: 'Consent', created: true
-		summary: 'Add a script (preset ids are validated; custom code needs consent.scripts_custom)'
+		summary: 'Add a script (preset ids are validated; custom code, GTM, Matomo and a self-hosted Plausible need consent.scripts_custom)'
 		body: { description: 'provider, name, category, placement, config, code (custom), cookies, enabled', example: { provider: 'ga4', category: 'analytics', config: { measurementId: 'G-XXXXXXXXXX' }, enabled: true } }
 		handler: async ({ c, body, user }) =>
-			guardCustom user, body.provider, null
+			guardCustom user, toRaw(body), null
 			r := await consent(c).saveScript null, toRaw(body), user
 			throw apiError(400, r.error, { field: r.field }) unless r.ok
 			await audit(c).log user, 'consent.script_save', r.name, { provider: r.provider, via: 'api' }
@@ -66,7 +67,7 @@ export registerConsentApi := (app: Container) =>
 		handler: async ({ c, params, body, user }) =>
 			current := await consent(c).script Number(params.id)
 			throw apiError(404, 'Script not found') unless current
-			guardCustom user, body.provider ?? current.provider, current
+			guardCustom user, toRaw(body, current), current
 			r := await consent(c).saveScript current.id, toRaw(body, current), user
 			throw apiError(400, r.error, { field: r.field }) unless r.ok
 			await audit(c).log user, 'consent.script_save', r.name, { provider: r.provider, via: 'api' }
@@ -78,7 +79,7 @@ export registerConsentApi := (app: Container) =>
 		handler: async ({ c, params, user }) =>
 			current := await consent(c).script Number(params.id)
 			throw apiError(404, 'Script not found') unless current
-			guardCustom user, current.provider, current
+			guardCustom user, toRaw({}, current), current
 			await consent(c).removeScript current.id
 			await audit(c).log user, 'consent.script_delete', current.name, { via: 'api' }
 			{ deleted: current.id }

@@ -17,8 +17,8 @@ export load := page.load
 export actions := page.actions {
 	details:
 		run: async ({ container, event, user }) =>
-			values := Object.fromEntries(await event.request.formData()) as Record<string, string>
-			r := await auth(container).updateUser user.id, { name: values.name, email: values.email, bio: values.bio, slug: values.slug, avatar: values.avatar }, user
+			{ currentPassword, ...values } := Object.fromEntries(await event.request.formData()) as Record<string, string>
+			r := await auth(container).updateProfile user, { name: values.name, email: values.email, bio: values.bio, slug: values.slug, avatar: values.avatar }, currentPassword ?? ''
 			return fail(400, { errors: [{ path: [{ key: r.field ?? 'name' }], message: r.error }], values }) unless r.ok
 			{ saved: 'Profile saved.' }
 	password:

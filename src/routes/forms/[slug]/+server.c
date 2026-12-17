@@ -1,7 +1,7 @@
 import { error, json, redirect } from '@sveltejs/kit'
 import { forms } from '$lib/norns/forms/server/public'
 import { cms } from '$lib/norns/content/server/public'
-import { clientIp } from '$lib/norns/auth/server/public'
+import { clientIp, safeNext } from '$lib/norns/auth/server/public'
 import { protection } from '$lib/norns/protection/server/public'
 
 // Public form submissions. A browser posts the form here (same-origin, so
@@ -9,10 +9,6 @@ import { protection } from '$lib/norns/protection/server/public'
 // and shows the answer in place; without it the visitor is sent back to the
 // page with ?form=<slug>&sent=1 (or the form's redirect) — or, on errors,
 // with ?form=<slug>&error=<message>.
-safePage := (p: any) =>
-	s := String(p ?? '/')
-	(s.startsWith('/') && !s.startsWith('//')) ? s : '/'
-
 export POST := async (event: any) =>
 	c := event.locals.container
 	fd := await event.request.formData()
@@ -25,7 +21,7 @@ export POST := async (event: any) =>
 			raw[k] = v
 	langs := cms(c).languages()
 	lang := langs.includes(raw._locale) ? raw._locale : (event.locals.locale?.language ?? cms(c).defaultLanguage())
-	page := safePage raw._page
+	page := safeNext raw._page, '/'
 	wantsJson := (event.request.headers.get('accept') ?? '').includes('application/json')
 	// Form protection: a honeypot or too-fast hit is kept in the Spam tab as
 	// before (the sender sees success); a failed Turnstile or token is an error.

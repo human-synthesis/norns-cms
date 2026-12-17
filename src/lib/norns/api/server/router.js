@@ -49,7 +49,11 @@ export function match(endpoints, method, path) {
 		pathMatched = true;
 		if (ep.method !== method) continue;
 		const params = {};
-		ep._c.names.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1])));
+		try {
+			ep._c.names.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1])));
+		} catch {
+			return null; // a broken %-sequence names nothing
+		}
 		return { ep, params };
 	}
 	return pathMatched ? { notAllowed: true } : null;

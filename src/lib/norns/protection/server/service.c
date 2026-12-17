@@ -20,6 +20,7 @@ export type FormDef =
 	path?: string
 	audience?: string     // 'staff' (English messages) | 'public'
 	minMs?: number        // fastest plausible human submission
+	unknown?: boolean     // no such form: checked, but not counted
 	turnstile?: boolean   // default for the Turnstile switch (true)
 	honeypot?: boolean    // default for the honeypot switch (true)
 
@@ -56,7 +57,7 @@ export class ProtectionService
 		token := `protection.form:${id}`
 		return node.resolve(token) if node.bindings.has(token)
 		found := (await @definitions()).find (d) => d.id === id
-		found ?? { id, label: id, turnstile: true }
+		found ?? { id, label: id, turnstile: true, unknown: true }
 
 	async state()
 		db := (@repo as any).db
@@ -207,24 +208,29 @@ export class ProtectionService
 		k := await @keys()
 		applies := decide def, overrides[formId], k.active
 		if applies.honeypot
-			return await @verdict(formId, 'honeypot') if String(fd.get(HONEYPOT) ?? '').trim() !== ''
+			return await @verdict(def, 'honeypot') if String(fd.get(HONEYPOT) ?? '').trim() !== ''
 			[ts, sig] := String(fd.get(TOKEN) ?? '').split('.')
 			age := Date.now() - Number(ts)
-			return await @verdict(formId, 'token') unless ts && sig && sig === signValue(ts, 'form-token').slice(0, 32) && age < TOKEN_MAX_AGE && age > -60000
-			return await @verdict(formId, 'too_fast') if age < (def.minMs ?? 0)
+			return await @verdict(def, 'token') unless ts && sig && sig === signValue(ts, 'form-token').slice(0, 32) && age < TOKEN_MAX_AGE && age > -60000
+			return await @verdict(def, 'too_fast') if age < (def.minMs ?? 0)
 		if applies.turnstile
 			r := await siteverify k.secret, fd.get(TURNSTILE_FIELD), clientIp(event)
 			if r.unavailable
 				// Cloudflare down: let people through rather than lock everyone
 				// out of sign-in; the honeypot still applied. Counted apart.
-				await @repo.count formId, 'unverified'
+				await @tally def, 'unverified'
 				return { ok: true, unverified: true }
-			return await @verdict(formId, 'turnstile') unless r.success && (!r.action || r.action === actionFor(formId))
-		await @repo.count formId, 'passed'
+			return await @verdict(def, 'turnstile') unless r.success && (!r.action || r.action === actionFor(formId))
+		await @tally def, 'passed'
 		{ ok: true }
 
-	async verdict(formId: string, reason: string)
-		await @repo.count formId, reason
+	// The name comes from the address: made-up ones must not fill the table.
+	async tally(def: FormDef, outcome: string)
+		await @repo.count(def.id, outcome) unless def.unknown
+		return
+
+	async verdict(def: FormDef, reason: string)
+		await @tally def, reason
 		{ ok: false, reason, silent: reason === 'honeypot' || reason === 'too_fast' }
 
 	async message(reason: string, event: any, formId: string)

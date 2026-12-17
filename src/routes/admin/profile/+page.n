@@ -10,6 +10,8 @@
 						Input(name="name" value!="{form?.values?.name ?? data.u.name}")
 					Field(label="Email" name="email")
 						Input(type="email" name="email" value!="{form?.values?.email ?? data.u.email}")
+					Field(label="Current password" name="currentPassword" help="Only needed to change your email")
+						Input(type="password" name="currentPassword" autocomplete="current-password")
 					Field(label="Author URL" name="slug" help!="{'/authors/' + (data.u.slug || '…')}")
 						Input(name="slug" value!="{form?.values?.slug ?? data.u.slug ?? ''}")
 					Field(label="Bio" name="bio")

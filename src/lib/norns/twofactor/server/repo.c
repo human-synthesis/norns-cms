@@ -5,6 +5,7 @@ export type TwoFactorRow =
 	enabled_at: number | null
 	recovery_codes: string
 	updated_at: number
+	last_step: number
 
 export class TwoFactorRepo
 	db: any
@@ -18,17 +19,23 @@ export class TwoFactorRepo
 		rows := await @db.all `SELECT user_id FROM two_factor WHERE enabled_at IS NOT NULL AND user_id IN (${ids.map(() => '?').join(',')})`, ids
 		rows.map (r: any) => r.user_id
 
-	async start(userId: number, secret: string)
-		await @db.run 'INSERT INTO two_factor (user_id, secret, enabled_at, recovery_codes, updated_at) VALUES (?, ?, NULL, ?, ?) ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, enabled_at = NULL, recovery_codes = excluded.recovery_codes, updated_at = excluded.updated_at', [userId, secret, '[]', Date.now()]
-		return
+	// False when two-factor is on already: it has to be turned off first.
+	async start(userId: number, secret: string): Promise<boolean>
+		r := await @db.run 'INSERT INTO two_factor (user_id, secret, enabled_at, recovery_codes, updated_at) VALUES (?, ?, NULL, ?, ?) ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, enabled_at = NULL, recovery_codes = excluded.recovery_codes, updated_at = excluded.updated_at, last_step = 0 WHERE two_factor.enabled_at IS NULL', [userId, secret, '[]', Date.now()]
+		r.changes > 0
 
 	async enable(userId: number, codes: string[])
 		await @db.run 'UPDATE two_factor SET enabled_at = ?, recovery_codes = ?, updated_at = ? WHERE user_id = ?', [Date.now(), JSON.stringify(codes), Date.now(), userId]
 		return
 
-	async setCodes(userId: number, codes: string[])
-		await @db.run 'UPDATE two_factor SET recovery_codes = ?, updated_at = ? WHERE user_id = ?', [JSON.stringify(codes), Date.now(), userId]
-		return
+	// Both answer false when another sign-in used the same code first.
+	async setCodes(userId: number, codes: string[], before: string): Promise<boolean>
+		r := await @db.run 'UPDATE two_factor SET recovery_codes = ?, updated_at = ? WHERE user_id = ? AND recovery_codes = ?', [JSON.stringify(codes), Date.now(), userId, before]
+		r.changes > 0
+
+	async useStep(userId: number, step: number): Promise<boolean>
+		r := await @db.run 'UPDATE two_factor SET last_step = ? WHERE user_id = ? AND last_step < ?', [step, userId, step]
+		r.changes > 0
 
 	async remove(userId: number)
 		await @db.run 'DELETE FROM two_factor WHERE user_id = ?', [userId]

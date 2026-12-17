@@ -20,10 +20,10 @@ export actions := page.actions {
 		run: async ({ container, event, user }) =>
 			fd := await event.request.formData()
 			values := { name: String(fd.get('name') ?? ''), email: String(fd.get('email') ?? '') }
-			r := await auth(container).updateUser user.id, { ...values, locale: undefined }, user
-			return err(r.field ?? 'name', r.error, { values }) unless r.ok
 			t := await tFor container, event.locals.locale.language
-			{ saved: t('account.saved') }
+			r := await auth(container).updateProfile user, values, String(fd.get('currentPassword') ?? '')
+			return err(r.field ?? 'name', (r.field === 'currentPassword' ? t('account.emailPassword') : r.error), { values }) unless r.ok
+			{ saved: t(r.confirm ? 'account.confirmEmail' : 'account.saved') }
 	password:
 		run: async ({ container, event, user }) =>
 			fd := await event.request.formData()

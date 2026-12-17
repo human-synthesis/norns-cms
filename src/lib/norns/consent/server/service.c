@@ -173,7 +173,7 @@ export class ConsentService
 
 	async saveScript(id: number | null, raw: Record<string, any>, user: any)
 		provider := String(raw.provider ?? '')
-		p := (PROVIDERS as any)[provider]
+		p := Object.hasOwn(PROVIDERS, provider) ? (PROVIDERS as any)[provider] : null
 		return { ok: false, error: 'Pick a provider', field: 'provider' } unless p
 		name := String(raw.name ?? '').trim() || p.label
 		category := CATEGORIES.includes(raw.category) ? raw.category : p.category

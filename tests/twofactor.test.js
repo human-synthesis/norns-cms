@@ -136,8 +136,9 @@ describe('API', () => {
 		const owner = { ...(await auth(c).getUser(ownerId)), capabilities: ['*'] };
 		const edId = await auth(c).createUser('e@example.com', 'E', PW, 'editor');
 		await enrol(c, await signIn(c, 'e@example.com'));
-		const { key } = await apiKeys(c).create({ name: 'Ops', capabilities: ['users.view', 'users.manage'] }, owner);
-		const call = (method, path) => {
+		const { key: full } = await apiKeys(c).create({ name: 'Ops', capabilities: ['*'] }, owner);
+		const { key: narrow } = await apiKeys(c).create({ name: 'Narrow', capabilities: ['users.view', 'users.manage'] }, owner);
+		const call = (method, path, key = full) => {
 			const url = new URL(`http://localhost/api/v1${path}`);
 			const event = { request: new Request(url, { method, headers: { authorization: `Bearer ${key}` } }), url, locals: { container: c }, cookies: { get: () => undefined }, getClientAddress: () => '127.0.0.1' };
 			return handleApi(event, path).then(async (r) => ({ status: r.status, body: await r.json() }));
@@ -146,6 +147,7 @@ describe('API', () => {
 		expect(s.status).toBe(200);
 		expect(s.body.data).toMatchObject({ enabled: true, recoveryCodesLeft: 8, policy: 'optional' });
 		expect(JSON.stringify(s.body)).not.toContain('secret');
+		expect((await call('POST', `/users/${edId}/2fa/reset`, narrow)).status).toBe(400); // an editor can do more than this key
 		expect((await call('POST', `/users/${edId}/2fa/reset`)).status).toBe(200);
 		expect((await call('GET', `/users/${edId}/2fa`)).body.data.enabled).toBe(false);
 		expect((await call('GET', '/users/9999/2fa')).status).toBe(404);

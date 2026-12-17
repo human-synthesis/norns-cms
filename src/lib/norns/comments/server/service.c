@@ -1,7 +1,7 @@
 import type { Container } from '@human-synthesis/norns/server'
 import type { CommentsRepo } from './repo'
 import { cms } from '../../content/server/public'
-import { settings, siteOrigin } from '../../settings/server/public'
+import { settings, siteOrigin, signValue } from '../../settings/server/public'
 import { auth, can, isStaff } from '../../auth/server/public'
 import { mail } from '../../mail/server/public'
 import { tFor } from '../../i18n/server/public'
@@ -15,10 +15,9 @@ MAX_BODY := 5000
 live := (e: any) => e?.status === 'published' && (!e.published_at || e.published_at <= Date.now())
 clamp := (n: any, lo: number, hi: number, d: number) => Math.min(hi, Math.max(lo, Number.isFinite(Number(n)) ? Math.round(Number(n)) : d))
 
-hashIp := async (ip: string) =>
-	return '' unless ip
-	digest := await crypto.subtle.digest 'SHA-256', new TextEncoder().encode(`comments:${ip}`)
-	[...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')
+// Keyed with CMS_SECRET: there are few enough addresses to try them all
+// against a plain hash.
+hashIp := (ip: string) => ip ? signValue(ip, 'comment-ip').slice(0, 24) : ''
 
 export class CommentsService
 	repo: CommentsRepo
@@ -155,7 +154,7 @@ export class CommentsService
 		id := await @repo.insert {
 			entryId: entry.id, parentId: parent?.id ?? null, depth: (parent ? parent.depth + 1 : 0)
 			userId: user?.id ?? null, staff, name, email, body, status
-			locale: entry.locale ?? '', ipHash: await hashIp(String(ctx.ip ?? '')), approvedBy: (staff ? user.id : null)
+			locale: entry.locale ?? '', ipHash: hashIp(String(ctx.ip ?? '')), approvedBy: (staff ? user.id : null)
 		}
 		await @notify(ct, entry, id, name, body, status) if cfg.notify && !staff && status !== 'spam'
 		await seo(@c).commentApproved(ct, entry) if status === 'approved'

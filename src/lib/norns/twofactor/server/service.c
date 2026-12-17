@@ -1,6 +1,6 @@
 import type { Container } from '@human-synthesis/norns/server'
 import type { TwoFactorRepo } from './repo'
-import { newSecret, verifyTotp, otpauthUri, sealSecret, openSecret, sha256, recoveryCodes } from './totp.js'
+import { newSecret, verifyTotp, totpStep, otpauthUri, sealSecret, openSecret, sha256, recoveryCodes } from './totp.js'
 import { qrSvg } from './qr.js'
 import { policyFor } from '../shared/policy'
 import { auth, audit } from '../../auth/server/public'
@@ -47,12 +47,12 @@ export class TwoFactorService
 		uri := otpauthUri secret, user.email, site.title || 'Norns CMS'
 		{ secret, uri, qr: qrSvg(uri) }
 
-	// Starts (or restarts) setup with a fresh secret; the old one, if any,
-	// keeps nothing: a user who had it on must finish setup again.
+	// Starts (or restarts) setup with a fresh secret. Null when two-factor is
+	// on: replacing it here would turn it off without the password.
 	async begin(user: any)
 		secret := newSecret()
-		await @repo.start user.id, sealSecret(secret, @appSecret())
-		@setupFor user, secret
+		return null unless await @repo.start user.id, sealSecret(secret, @appSecret())
+		await @setupFor user, secret
 
 	// The setup waiting for its first code, to show again after a wrong one.
 	async pending(user: any)
@@ -94,10 +94,11 @@ export class TwoFactorService
 		row := await @repo.get user.id
 		return false unless row?.enabled_at
 		secret := openSecret row.secret, @appSecret()
-		return true if secret && verifyTotp(secret, code)
+		step := secret ? totpStep(secret, code) : null
+		return await @repo.useStep(user.id, step) if step !== null
 		hashed := sha256 String(code).trim().toLowerCase()
 		codes := JSON.parse(row.recovery_codes || '[]') as string[]
 		return false unless codes.includes hashed
-		await @repo.setCodes user.id, codes.filter((h) => h !== hashed)
+		return false unless await @repo.setCodes user.id, codes.filter((h) => h !== hashed), row.recovery_codes
 		await audit(@c).log user, 'login.recovery_code', user.email, { remaining: codes.length - 1 }
 		true

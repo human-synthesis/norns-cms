@@ -34,7 +34,8 @@ export class CommentsRepo
 
 	async list(opts: Record<string, any> = {}): Promise<any[]>
 		{ sql, params } := @where opts
-		await @db.all `SELECT * FROM comments WHERE ${sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [...params, opts.limit ?? 50, opts.offset ?? 0]
+		rows := await @db.all `SELECT * FROM comments WHERE ${sql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [...params, opts.limit ?? 50, opts.offset ?? 0]
+		rows.map ({ ip_hash, ...r }: any) => r
 
 	async count(opts: Record<string, any> = {}): Promise<number>
 		{ sql, params } := @where opts

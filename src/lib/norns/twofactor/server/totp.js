@@ -55,17 +55,22 @@ export function totp(secret, at = Date.now()) {
 	return hotp(secret, Math.floor(at / 30000));
 }
 
-/** Accepts the current step and one step either side (clock drift). */
-export function verifyTotp(secret, code, at = Date.now()) {
+/**
+ * The time step a code belongs to, or null when it is wrong. Accepts the
+ * current step and one step either side (clock drift).
+ */
+export function totpStep(secret, code, at = Date.now()) {
 	const c = String(code ?? '').replace(/\s/g, '');
-	if (!/^\d{6}$/.test(c)) return false;
+	if (!/^\d{6}$/.test(c)) return null;
 	const step = Math.floor(at / 30000);
 	for (const d of [-1, 0, 1]) {
 		const expected = Buffer.from(hotp(secret, step + d));
-		if (timingSafeEqual(expected, Buffer.from(c))) return true;
+		if (timingSafeEqual(expected, Buffer.from(c))) return step + d;
 	}
-	return false;
+	return null;
 }
+
+export const verifyTotp = (secret, code, at = Date.now()) => totpStep(secret, code, at) !== null;
 
 export function otpauthUri(secret, account, issuer) {
 	return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;

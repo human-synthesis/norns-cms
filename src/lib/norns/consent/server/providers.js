@@ -114,9 +114,17 @@ export const PROVIDERS = {
 	}
 };
 
+/**
+ * True when whoever sets this script up decides what code runs on the site:
+ * pasted code, a tag manager, or a script from an address of their own. That
+ * needs consent.scripts_custom; the other presets load one known script.
+ */
+export const runsOwnCode = (providerId, config = {}) =>
+	['custom', 'gtm', 'matomo'].includes(providerId) || (providerId === 'plausible' && !!config?.src && !/^https:\/\/plausible\.io\/js\//.test(config.src));
+
 /** Validate a provider config; returns { ok, config } or { ok: false, error, field }. */
 export function validateConfig(providerId, raw) {
-	const p = PROVIDERS[providerId];
+	const p = Object.hasOwn(PROVIDERS, providerId) ? PROVIDERS[providerId] : null;
 	if (!p) return { ok: false, error: 'Unknown provider', field: 'provider' };
 	const config = {};
 	for (const f of p.fields) {

@@ -1,5 +1,7 @@
 .space-y-6
 	PageHead(title="Security" subtitle="What keeps unwanted traffic and spam out. Blocked paths and the country filter answer before anything else runs.")
+	+if('!data.cloudflare.canSeal')
+		Banner(variant="danger" icon="lucide:lock-open") The CMS_SECRET secret is not set. Two-factor secrets and saved keys are stored unencrypted, and form tokens can be forged. Set it with: wrangler secret put CMS_SECRET
 	.grid.gap-4(class="lg:grid-cols-2")
 		a.link-card(href="/admin/security/countries")
 			span.font-medium Country filter

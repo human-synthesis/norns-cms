@@ -459,7 +459,9 @@ export class SeoService
 			body.push String(d.body), ''
 		if d.sources?.length
 			body.push '## Sources', '', ...articles(@c).sources(e).map((s: any) => s.url ? `- [${s.title}](${s.url})` : `- ${s.title}`), ''
-		[...front, ...body].join('\n').replace(/media:(\d+)/g, (_m: string, id: string) => abs(`/media/by-id/${id}`))
+		md := [...front, ...body].join '\n'
+		files := await cms(@c).lookupMedia [...new Set([...md.matchAll(/media:(\d+)/g)].map((m) => Number(m[1])))]
+		md.replace /media:(\d+)/g, (whole: string, id: string) => files[id] ? abs(files[id].url) : whole
 
 	// `path` is inside the request's locale base.
 	async twin(path: string)

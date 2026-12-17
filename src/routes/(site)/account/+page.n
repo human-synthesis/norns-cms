@@ -20,6 +20,8 @@ svelte:head
 						Input(name="name" value!="{form?.values?.name ?? data.u.name}" autocomplete="name")
 					Field(label!="{t('login.email')}" name="email")
 						Input(type="email" name="email" value!="{form?.values?.email ?? data.u.email}" autocomplete="email")
+					Field(label!="{t('account.current')}" name="currentPassword" help!="{t('account.emailHelp')}")
+						Input(type="password" name="currentPassword" autocomplete="current-password")
 					Btn(type="submit" variant="primary") {t('account.save')}
 		Card
 			h2.font-semibold.mb-4 {t('account.password')}

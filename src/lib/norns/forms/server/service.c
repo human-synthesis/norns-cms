@@ -1,3 +1,4 @@
+import { csvCell } from '../shared/csv.js'
 import type { Container } from '@human-synthesis/norns/server'
 import type { FormsRepo } from './repo'
 import { TYPE_IDS, WITH_OPTIONS, localizeForm, describeSubmission } from '../shared/forms.js'
@@ -82,7 +83,7 @@ export class FormsService
 			dedupe: truthy(st.dedupe)
 			redirectTo: String(st.redirectTo ?? '').trim()
 		}
-		return { ok: false, error: 'Redirect to a path on this site, e.g. /thanks', field: 'redirectTo' } if settingsOut.redirectTo && !/^\/[^/]/.test(settingsOut.redirectTo)
+		return { ok: false, error: 'Redirect to a path on this site, e.g. /thanks', field: 'redirectTo' } if settingsOut.redirectTo && !/^\/(?![/\\])[^\\\u0000-\u001f]*$/.test(settingsOut.redirectTo)
 		translations := (input.translations ?? current?.translations ?? {}) as Record<string, any>
 		kind := current?.kind ?? (['contact', 'newsletter'].includes(input.kind) ? input.kind : 'custom')
 		enabled := input.enabled === undefined ? (current?.enabled ?? true) : truthy(input.enabled)
@@ -197,13 +198,10 @@ export class FormsService
 		form := await @repo.get formId
 		return null unless form
 		rows := await @repo.submissions { formId, limit: 100000 }
-		cell := (v: any) =>
-			s := Array.isArray(v) ? v.join('; ') : (typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''))
-			/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 		head := ['submitted_at', 'status', 'language', 'page', ...form.fields.map((f: any) => f.name)]
-		lines := [head.join(',')]
+		lines := [head.map(csvCell).join(',')]
 		for r of rows
-			lines.push [new Date(r.created_at).toISOString(), r.status, r.locale, r.page, ...form.fields.map((f: any) => r.data[f.name])].map(cell).join(',')
+			lines.push [new Date(r.created_at).toISOString(), r.status, r.locale, r.page, ...form.fields.map((f: any) => r.data[f.name])].map(csvCell).join(',')
 		{ name: form.slug, csv: lines.join('\n') + '\n' }
 
 	async purge()

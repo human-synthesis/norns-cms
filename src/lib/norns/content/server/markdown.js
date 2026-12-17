@@ -15,7 +15,8 @@
 //
 // Raw HTML in the source is sanitised with an allowlist (js-xss); links and
 // images with non-http(s)/relative URLs are dropped. Headings get stable ids
-// so the TOC and assistants can deep-link.
+// so the TOC and assistants can deep-link. Text is always escaped, also where
+// marked itself would pass it through (inside <kbd>, <code>, <pre>).
 //
 // render(md, ctx) is synchronous; ctx carries everything looked up up front:
 //   ctx.media    { [id]: { url, width, height, alt, caption, srcset } }
@@ -46,6 +47,15 @@ const ALIASES = { js: 'javascript', ts: 'typescript', sh: 'bash', shell: 'bash',
 export const escapeHtml = (s) =>
 	String(s ?? '')
 		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+
+/** Escapes text that may already hold entities (&amp;, &#39;), which stay. */
+const escapeText = (s) =>
+	String(s ?? '')
+		.replace(/&(?!(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|\w+);)/g, '&amp;')
 		.replace(/</g, '&lt;')
 		.replace(/>/g, '&gt;')
 		.replace(/"/g, '&quot;')
@@ -132,12 +142,12 @@ const fillText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (v
  * iframe. `strings` are the interface texts of the entry's language.
  */
 export function embedHtml(kind, attrs, strings = {}) {
-	const p = PROVIDERS[kind]?.(attrs);
+	const p = Object.hasOwn(PROVIDERS, kind) ? PROVIDERS[kind](attrs) : null;
 	if (!p) return '';
 	const host = p.label;
 	const title = attrs.title || fillText(strings['embed.content'] ?? '{host} content', { host });
-	const notice = fillText(strings['embed.notice'] ?? '{title} is hosted by {host}, which may set cookies.', { title: escapeHtml(title), host: escapeHtml(host) });
-	const load = fillText(strings['embed.load'] ?? 'Load {host} content', { host: escapeHtml(host) });
+	const notice = fillText(escapeHtml(strings['embed.notice'] ?? '{title} is hosted by {host}, which may set cookies.'), { title: escapeHtml(title), host: escapeHtml(host) });
+	const load = fillText(escapeHtml(strings['embed.load'] ?? 'Load {host} content'), { host: escapeHtml(host) });
 	return (
 		`<div class="embed" data-embed-src="${escapeHtml(p.src)}" data-embed-title="${escapeHtml(title)}" data-consent="marketing">` +
 		`<div class="embed-placeholder"><p>${notice}</p>` +
@@ -231,6 +241,11 @@ export function renderMarkdown(md, ctx = {}) {
 				if (depth >= 2 && depth <= 3) toc.push({ depth, text: text.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'), id });
 				return `<h${depth} id="${id}"><a class="heading-anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${depth}>\n`;
 			},
+			// marked prints text inside raw <kbd>, <code> and <pre> as it is, and
+			// what it did not recognise as a tag (<img/src=x onerror=…>) is text.
+			text(token) {
+				return token.tokens?.length ? this.parser.parseInline(token.tokens) : escapeText(token.text);
+			},
 			paragraph({ tokens }) {
 				if (tokens.length === 1 && tokens[0].type === 'image') return this.parser.parseInline(tokens) + '\n';
 				return `<p>${this.parser.parseInline(tokens)}</p>\n`;
@@ -282,7 +297,8 @@ export function renderMarkdown(md, ctx = {}) {
 	let html = marked.parse(String(md ?? ''), { async: false });
 	if (html.includes('<!--cms-toc-->')) {
 		const items = toc.map((t) => `<li class="toc-${t.depth}"><a href="#${t.id}">${escapeHtml(t.text)}</a></li>`).join('');
-		html = html.replace(/<!--cms-toc-->/g, items ? `<nav class="toc" aria-label="Table of contents"><p class="toc-title">Contents</p><ol>${items}</ol></nav>` : '');
+		const nav = items ? `<nav class="toc" aria-label="Table of contents"><p class="toc-title">Contents</p><ol>${items}</ol></nav>` : '';
+		html = html.replaceAll('<!--cms-toc-->', () => nav);
 	}
 	const prose = String(md ?? '')
 		.replace(/```[\s\S]*?```/g, ' ')

@@ -8,14 +8,18 @@ export load := page.load
 	handler: async ({ container, url, user }) =>
 		requireCap user, 'users.manage'
 		kind := url.searchParams.get('kind') === 'client' ? 'client' : 'staff'
-		{ kind, roles: await auth(container).roles(kind), isOwner: user.role === 'owner' }
+		roles := [] as any[]
+		for role of await auth(container).roles(kind)
+			roles.push role unless await auth(container).grantProblem(user, role.id)
+		{ kind, roles, isOwner: user.role === 'owner' }
 
 export actions := page.actions
 	create:
 		run: async ({ container, event, user }) =>
 			requireCap user, 'users.manage'
 			fd := await event.request.formData()
-			values := Object.fromEntries(fd) as Record<string, string>
+			// The password is never sent back with an error.
+			{ password, ...values } := Object.fromEntries(fd) as Record<string, string>
 			if values.mode === 'password'
 				email := String(values.email ?? '').trim().toLowerCase()
 				return err('email', 'Enter a valid email', values) unless /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -23,9 +27,11 @@ export actions := page.actions
 				role := await auth(container).role values.role
 				return err('role', 'Pick a role', values) unless role
 				return err('role', 'Only an owner can create owners', values) if role.id === 'owner' && user.role !== 'owner'
-				problem := passwordProblem values.password, email
+				refused := await auth(container).grantProblem user, role.id
+				return err('role', refused, values) if refused
+				problem := passwordProblem password, email
 				return err('password', problem, values) if problem
-				id := await auth(container).createUser email, values.name ?? '', values.password, role.id, { kind: role.kind, verified: true }
+				id := await auth(container).createUser email, values.name ?? '', password, role.id, { kind: role.kind, verified: true }
 				await audit(container).log user, 'user.create', email, { role: role.id }
 				throw redirect 303, `/admin/users/${id}?created=1`
 			r := await auth(container).invite { email: values.email ?? '', name: values.name ?? '', role: values.role ?? '' }, user

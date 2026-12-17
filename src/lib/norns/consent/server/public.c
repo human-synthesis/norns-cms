@@ -1,7 +1,9 @@
 import type { Container } from '@human-synthesis/norns/server'
 import type { ConsentService } from './service'
+import { isUnder } from '../../settings/server/public'
 
 export { COOKIE } from '../shared/config'
+export { runsOwnCode } from './providers.js'
 
 svc := (c: Container) => c.resolve('consent.service') as ConsentService
 
@@ -24,7 +26,7 @@ export consent := (c: Container) => {
 
 // Public pages only: no third-party code in the admin, the account area or
 // sign-in pages.
-SKIP := /^\/(admin|account|login|reset|invite|verify|api|forms|comments)(\/|$)/
+SKIP := ['/admin', '/account', '/login', '/reset', '/invite', '/verify', '/api', '/forms', '/comments', '/_app']
 
 // Works out the visitor's consent state (cookie, region, GPC) into
 // event.locals.consent, and injects the consented scripts plus the loader
@@ -32,8 +34,7 @@ SKIP := /^\/(admin|account|login|reset|invite|verify|api|forms|comments)(\/|$)/
 // set.
 export consentHandle := =>
 	async ({ event, resolve }: any) =>
-		path := event.url.pathname
-		return resolve(event) if SKIP.test(path) || path.startsWith('/_app/')
+		return resolve(event) if SKIP.some((base) => isUnder(event, base))
 		c := event.locals.container
 		state := await svc(c).state event
 		event.locals.consent = state
@@ -43,7 +44,7 @@ export consentHandle := =>
 				return html unless html.includes('</head>') || html.includes('</body>')
 				inject ??= await svc(c).injection(state, event.locals.nonce ?? '')
 				out .= html
-				out = out.replace('</head>', `${inject.head}</head>`) if inject.head && out.includes('</head>')
-				out = out.replace('</body>', `${inject.body}</body>`) if out.includes('</body>')
+				out = out.replace('</head>', => `${inject.head}</head>`) if inject.head && out.includes('</head>')
+				out = out.replace('</body>', => `${inject.body}</body>`) if out.includes('</body>')
 				out
 		}

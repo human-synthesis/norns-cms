@@ -43,6 +43,8 @@ export registerAuthApi := (app: Container) =>
 			role := await auth(c).role String(body.role ?? '')
 			throw apiError(400, 'Unknown role', { field: 'role' }) unless role
 			throw apiError(403, 'Only an owner can create owners') if role.id === 'owner' && user.role !== 'owner'
+			refused := await auth(c).grantProblem user, role.id
+			throw apiError(403, refused, { field: 'role' }) if refused
 			problem := passwordProblem body.password, email
 			throw apiError(400, problem, { field: 'password' }) if problem
 			id := await auth(c).createUser email, String(body.name ?? ''), String(body.password), role.id, { kind: role.kind, verified: true }
@@ -52,7 +54,7 @@ export registerAuthApi := (app: Container) =>
 	registerEndpoint app, {
 		method: 'PATCH', path: '/users/:id', capability: 'users.manage', tag: 'Users'
 		summary: 'Update name, email, role, status (active | suspended), bio, slug, avatar'
-		description: 'Owner rules apply: only owners change owners, the last owner stays, nobody changes their own role or status.'
+		description: 'Owner rules apply: only owners change owners, the last owner stays, nobody changes their own role or status. The key must hold every capability of the role it gives and of the user it changes (members excepted).'
 		body: { description: 'Any of name, email, role, status, bio, slug, avatar (media id)', example: { role: 'editor' } }
 		handler: async ({ c, params, body, user }) =>
 			u := await userOf c, params.id
@@ -76,6 +78,8 @@ export registerAuthApi := (app: Container) =>
 		summary: 'Email the user a password reset link'
 		handler: async ({ c, params, user }) =>
 			u := await userOf c, params.id
+			problem := await auth(c).guard user, u.id
+			throw apiError(403, problem) if problem
 			await auth(c).requestReset u.email, 'api'
 			await audit(c).log user, 'user.reset_sent', u.email, { via: 'api' }
 			{ sent: true }
@@ -85,6 +89,8 @@ export registerAuthApi := (app: Container) =>
 		summary: 'Sign the user out everywhere'
 		handler: async ({ c, params, user }) =>
 			u := await userOf c, params.id
+			problem := await auth(c).guard user, u.id
+			throw apiError(403, problem) if problem
 			await auth(c).revokeAll u.id
 			await audit(c).log user, 'user.sessions_revoked', u.email, { via: 'api' }
 			{ revoked: true }

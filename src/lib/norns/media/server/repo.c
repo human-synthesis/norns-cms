@@ -85,5 +85,9 @@ export class MediaRepo
 		]
 		return
 
+	// On a page that everyone can read.
+	async onPublicPage(mediaId: number): Promise<boolean>
+		!!(await @db.get "SELECT 1 AS yes FROM media_usage u JOIN entries e ON e.id = u.entry_id WHERE u.media_id = ? AND e.deleted_at IS NULL AND e.visibility = 'public' AND e.status = 'published' AND (e.published_at IS NULL OR e.published_at <= ?) LIMIT 1", [mediaId, Date.now()])
+
 	async usage(mediaId: number): Promise<any[]>
 		await @db.all "SELECT e.id, e.type, e.title || CASE WHEN e.deleted_at IS NULL THEN '' ELSE ' (in the trash)' END AS title, e.slug FROM media_usage u JOIN entries e ON e.id = u.entry_id WHERE u.media_id = ?", [mediaId]

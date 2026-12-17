@@ -9,8 +9,16 @@
 // Mode comes from the `security` settings group: enforce | report-only | off.
 // In dev the header is skipped (Vite injects un-nonced inline scripts).
 import { randomBytes } from 'node:crypto';
+import { isUnder } from './route-path.js';
 
-const NONCE_RE = /<script(?![^>]*\snonce=)/g;
+// Pages about one person: never stored, never framed by another site.
+const PRIVATE = ['/admin', '/account', '/login', '/reset', '/invite', '/verify'];
+// The address itself is a secret (a one-time link), so it is sent to nobody.
+const SECRET_URL = ['/reset', '/invite', '/verify'];
+
+// Only tags written the way we write them: "<script/src=…" can only have come
+// from content, and must not be trusted.
+const NONCE_RE = /<script(?=[\s>])(?![^>]*\snonce=)/g;
 
 export function buildCsp(nonce) {
 	return [
@@ -42,10 +50,12 @@ export function securityHandle(opts = {}) {
 		const mode = opts.dev ? 'off' : ((await opts.mode?.(event).catch(() => 'enforce')) ?? 'enforce');
 		try {
 			response.headers.set('X-Content-Type-Options', 'nosniff');
-			response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+			const secretUrl = SECRET_URL.some((p) => isUnder(event, p));
+			response.headers.set('Referrer-Policy', secretUrl ? 'no-referrer' : 'strict-origin-when-cross-origin');
 			response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
-			const path = event.url.pathname;
-			if (path.startsWith('/admin') || path.startsWith('/account') || path.startsWith('/login')) {
+			// Only for this host: subdomains may be other sites.
+			if (!opts.dev && event.url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=15552000');
+			if (PRIVATE.some((p) => isUnder(event, p))) {
 				response.headers.set('X-Frame-Options', 'SAMEORIGIN');
 				response.headers.set('Cache-Control', 'private, no-store');
 			}

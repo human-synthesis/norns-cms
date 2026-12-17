@@ -56,6 +56,8 @@ export articleListBlock := {
 export parseSources := (lines: string[]) =>
 	(lines ?? []).map (line) =>
 		[title, url] := line.split('|').map((s) => s.trim())
+		safe := /^(https?:\/\/|\/(?!\/))/i.test(url ?? '')
+		return { title: title || url, url: '' } if url && !safe
 		url ? { title: title || url, url } : (/^https?:\/\//.test(title) ? { title, url: title } : { title, url: '' })
 
 export readingMinutes := (words: number) => Math.max 1, Math.round(words / 220)

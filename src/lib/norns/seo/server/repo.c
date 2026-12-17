@@ -60,7 +60,9 @@ export class SeoRepo
 
 	async purge404(before: number): Promise<number>
 		r := await @db.run 'DELETE FROM not_found WHERE last_seen < ?', [before]
-		r.changes
+		// Anyone can ask for any address: keep the ones that matter.
+		more := await @db.run 'DELETE FROM not_found WHERE path NOT IN (SELECT path FROM not_found ORDER BY hits DESC, last_seen DESC LIMIT 2000)', []
+		r.changes + more.changes
 
 	// --- search engine notifications -----------------------------------------
 

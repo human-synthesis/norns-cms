@@ -1,7 +1,7 @@
 import { json, redirect } from '@sveltejs/kit'
 import { comments } from '$lib/norns/comments/server/public'
 import { cms } from '$lib/norns/content/server/public'
-import { clientIp } from '$lib/norns/auth/server/public'
+import { clientIp, safeNext } from '$lib/norns/auth/server/public'
 import { protection } from '$lib/norns/protection/server/public'
 
 // Public comments. The comment form posts here (same-origin, so SvelteKit's
@@ -9,10 +9,6 @@ import { protection } from '$lib/norns/protection/server/public'
 // visitor goes back to the page with ?comment=<id>&commented=<status>, or on
 // errors with ?commentError=<message> (and their text kept by the browser's
 // back history only — the form is short).
-safePage := (p: any) =>
-	s := String(p ?? '/')
-	(s.startsWith('/') && !s.startsWith('//')) ? s : '/'
-
 export POST := async (event: any) =>
 	c := event.locals.container
 	fd := await event.request.formData()
@@ -21,7 +17,7 @@ export POST := async (event: any) =>
 		raw[k] = v if typeof v === 'string'
 	langs := cms(c).languages()
 	lang := langs.includes(raw._locale) ? raw._locale : (event.locals.locale?.language ?? cms(c).defaultLanguage())
-	page := safePage(raw._page).split('#')[0].split('?')[0]
+	page := safeNext(raw._page, '/').split('#')[0].split('?')[0]
 	wantsJson := (event.request.headers.get('accept') ?? '').includes('application/json')
 	// A honeypot or too-fast hit is kept as spam (the writer sees success);
 	// a failed Turnstile or token is an error.

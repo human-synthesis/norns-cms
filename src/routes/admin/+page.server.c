@@ -14,9 +14,9 @@ export load := page.load
 		only := (cap: string, ask: () => Promise<any>, otherwise: any = 0) => if may(cap) then ask() else otherwise
 		reviews := may 'content.publish'
 		[counts, review, scheduled, recent, waiting, submissions, failed, site] := await Promise.all [
-			cms(container).counts()
+			only 'content.view', (=> cms(container).counts()), []
 			if reviews then cms(container).list(null, { status: 'in_review', limit: 10, brief: true }) else []
-			cms(container).list null, { status: 'scheduled', limit: 5, order: 'published', brief: true }
+			only 'content.view', (=> cms(container).list(null, { status: 'scheduled', limit: 5, order: 'published', brief: true })), []
 			if may('content.edit_any') then cms(container).recent(8) else cms(container).list(null, { authorId: user.id, limit: 8, brief: true })
 			only 'comments.moderate', => comments(container).pending()
 			only 'forms.view', => forms(container).count({ status: 'new' })

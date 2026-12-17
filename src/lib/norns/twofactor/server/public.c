@@ -26,8 +26,11 @@ export twoFactor := (c: Container) => {
 // page's language (English in the admin).
 export twoFactorActions := (t: (event: any, container: any) => Promise<(key: string, vars?: any) => string>) => {
 	twoFactorBegin:
-		run: async ({ container, user }) =>
-			{ setup: await twoFactor(container).begin(user) }
+		run: async ({ container, event, user }) =>
+			setup := await twoFactor(container).begin user
+			return { setup } if setup
+			tr := await t event, container
+			fail 400, { errors: [{ path: [{ key: 'disablePassword' }], message: tr('twofactor.enabled') }] }
 	twoFactorConfirm:
 		run: async ({ container, event, user }) =>
 			code := String((await event.request.formData()).get('code') ?? '')

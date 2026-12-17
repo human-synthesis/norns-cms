@@ -21,6 +21,7 @@ export media := (c: Container) => {
 	list: async (q?: MediaQuery) => (await svc(c)).list(q)
 	count: async (q?: MediaQuery) => (await svc(c)).count(q)
 	update: async (id: number, fields: any) => (await svc(c)).update(id, fields)
+	onPublicPage: async (id: number) => (await svc(c)).onPublicPage(id)
 	usage: async (id: number) => (await svc(c)).usage(id)
 	remove: async (id: number, force?: boolean) => (await svc(c)).remove(id, force)
 	setUsage: async (entryId: number, ids: number[]) => (await svc(c)).setUsage(entryId, ids)
