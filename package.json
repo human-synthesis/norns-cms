@@ -1,8 +1,34 @@
 {
-  "name": "norns-cms",
-  "version": "0.0.2",
+  "name": "@human-synthesis/norns-cms",
+  "version": "0.0.3",
   "description": "Content management system built on Norns (SvelteKit + Pug + Civet + norns-ui)",
-  "private": true,
+  "license": "MIT",
+  "author": "Daniel Teodoroiu",
+  "homepage": "https://github.com/human-synthesis/norns-cms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/human-synthesis/norns-cms.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "norns-cms": "tools/create.js"
+  },
+  "files": [
+    "src",
+    "static",
+    "migrations",
+    "tests",
+    "tools",
+    "docs",
+    ".env.example",
+    "bunfig.toml",
+    "jsconfig.json",
+    "vite.config.js",
+    "wrangler.toml",
+    "CLAUDE.md"
+  ],
   "type": "module",
   "scripts": {
     "dev": "NODE_OPTIONS='--preserve-symlinks' norns dev",

@@ -7,7 +7,7 @@ Admin at `/admin`, a public site at `/`, rich Markdown articles and block-built 
 ## Setup
 
 ```sh
-bun create human-synthesis/norns-cms my-site
+bunx @human-synthesis/norns-cms my-site
 cd my-site
 bun install
 bun run db:migrate                                   # local D1 under .wrangler/state (from wrangler.toml)
@@ -15,13 +15,17 @@ CMS_ADMIN_EMAIL=you@example.com CMS_ADMIN_PASSWORD=change-me bun run db:seed
 bun run dev                                          # http://localhost:5173
 ```
 
+The command copies the source into `my-site` and gives it its own Worker, database and bucket names. The site owns that copy: a new release of the package does not change it. Before the first deploy, set the domain, `CMS_PUBLIC_URL`, `MAIL_DOMAIN` and `database_id` in `wrangler.toml`.
+
 Sign in at `/login`, then create a page or an article. Pages resolve at `/<slug>`, articles at `/articles/<slug>` with archives per category, tag and author. Staff see drafts and scheduled entries as previews. Pick a home page under Settings → Site.
 
 The app runs on Cloudflare D1 whenever a `DB` binding is present (production through wrangler, `bun run dev` through adapter-cloudflare's `cloudflare:workers` emulation) and on a local SQLite file otherwise (`bun test`, or a Bun/Node server without D1: `bun run migrate up` + `bun run cms:seed`, path from `DATABASE_URL`, default `data/app.db`). Both go through the same async surface in `src/lib/norns/auth/server/db.js`.
 
 ## Deploy
 
-Live at <https://norns-cms.humansynthesis.ai> on Cloudflare Workers + D1 (see `wrangler.toml`; the D1 database `norns-cms` already exists and its id is committed there). For a fresh account, create it once with `bunx wrangler d1 create norns-cms` and paste the printed `database_id` into `wrangler.toml`.
+A site made with the command above needs its own database and bucket. Create them once with the names in its `wrangler.toml`: `bunx wrangler d1 create <name>`, paste the printed `database_id` into `wrangler.toml`, then `bunx wrangler r2 bucket create <name>-media`.
+
+This repository itself runs at <https://norns-cms.humansynthesis.ai>; its names and database id are the ones committed here.
 
 Every deploy is run by hand; a push to GitHub deploys nothing. Check first with `bun run lint`, `bun run check` and `bun test`. Then, with a logged-in wrangler, `bun run deploy` builds, smoke-tests the built Worker, applies the migrations and deploys to production. Create the first admin on the production database with `bun run db:seed:remote`.
 
@@ -88,6 +92,7 @@ bun run migrate up     # SQLite-file mode: apply migrations (DATABASE_URL=file:.
 bun run cms:seed       # SQLite-file mode: create the first admin
 bun run preview        # wrangler dev over the production build
 bun run smoke          # start the built Worker on an empty local D1 and request a few pages
+bun run e2e            # browser tests on the built Worker; once: bun add -d playwright && bunx playwright install chromium
 bun run deploy         # build + smoke + remote migrations + wrangler deploy (needs wrangler login)
 bun run lint           # norns lint
 bun run check          # norns check
