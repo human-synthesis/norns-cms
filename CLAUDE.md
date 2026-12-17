@@ -46,7 +46,8 @@ bunx norns verify            # lint, check, tests, build; prints only what fails
 - Bindings and secrets on Cloudflare: `import { env } from 'cloudflare:workers'`. Anything that resolves `db` is bound with `app.bind`, never `single`.
 - There is no `svelte.config.js`: options go flat into `sveltekit(nornsConfig({ … }))` in `vite.config.js`. Keep `server.allowedHosts: true` there.
 - `svelte-check` does not read `.n` or `.c`; `norns check` does.
-- No ORM (hand-written SQL in `repo.c`, or `resource()`), no `bcrypt` / `argon2` / `Bun.password` (`node:crypto` scrypt).
+- No ORM in apps, Drizzle included: hand-written SQL in `repo.c`, or `resource()`. Why: `resource()` already covers CRUD; SQL stays in one place; the schema has one source, the SQL files `norns migrate` runs; and `and` / `or` / `not` are Civet operators, so `import { and } from 'drizzle-orm'` does not parse. The `norns` drivers still support Drizzle for other projects.
+- No `bcrypt` / `argon2` / `Bun.password` (`node:crypto` scrypt).
 - `podman-compose restart` keeps old environment variables: `up -d --force-recreate <service>`.
 
 **Done means:** `norns verify` passes, and you requested the changed route through `bun run dev` with `curl`, POST actions included (`-H 'Origin: http://localhost:5173' -H 'Accept: text/html'`).
